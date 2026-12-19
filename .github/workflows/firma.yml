@@ -1,0 +1,76 @@
+name: Signature
+on:
+  workflow_dispatch:
+    inputs:
+      kind:
+        type: choice
+        required: true
+        options:
+        - game
+        - launcher
+      version:
+        type: string
+        required: true
+      signature:
+        type: string
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: signature
+  cancel-in-progress: false
+
+jobs:
+  sign:
+    name: Upload the signature
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: producción
+      deployment: false
+    steps:
+    - name: Check and upload
+      env:
+        KIND: ${{ inputs.kind }}
+        VERSION: ${{ inputs.version }}
+        SIGNATURE: ${{ inputs.signature }}
+        AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+        AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+        AWS_DEFAULT_REGION: auto
+        AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+        AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+      run: |
+        set -euo pipefail
+        if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-preview-[0-9]+)?$ ]] || [[ ! "$SIGNATURE" =~ ^[0-9a-f]{128}$ ]]; then
+          echo "::error::bad version or signature"
+          exit 1
+        fi
+        case "$KIND" in
+          game) DEST="v${VERSION}"; HEAD="quakezero files v${VERSION}" ;;
+          launcher) DEST="launcher/v${VERSION}"; HEAD="quakezero launcher v${VERSION}" ;;
+          *) echo "::error::bad kind"; exit 1 ;;
+        esac
+        if [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ] || [ -z "$R2_ENDPOINT" ]; then
+          echo "::error::the R2 secrets are missing"
+          exit 1
+        fi
+        aws s3 cp "s3://ioquakelive/${DEST}/files.txt" files.txt --endpoint-url "$R2_ENDPOINT" --only-show-errors
+        printf '%s\n' "$HEAD" > message
+        cat files.txt >> message
+        python3 -c 'import sys; sys.stdout.buffer.write(bytes.fromhex(sys.argv[1]))' "$SIGNATURE" > signature.bin
+        OK=0
+        for KEY in 9e9f178955e8b7ca27a0f1de141f9344128212838a58b6dc92d3d479b1d6050a 880b452fa542351a20cec55185ff2533a04cd9d91c36a1f46b8dac793cff7e32; do
+          python3 -c 'import sys; sys.stdout.buffer.write(bytes.fromhex(sys.argv[1]))' "302a300506032b6570032100${KEY}" > key.der
+          if openssl pkeyutl -verify -pubin -keyform DER -inkey key.der -rawin -in message -sigfile signature.bin > /dev/null 2>&1; then
+            OK=1
+          fi
+        done
+        if [ "$OK" != 1 ]; then
+          echo "::error::the signature does not match ${DEST}/files.txt"
+          exit 1
+        fi
+        printf '%s\n' "$SIGNATURE" > files.txt.sig
+        aws s3 cp files.txt.sig "s3://ioquakelive/${DEST}/files.txt.sig" --content-type text/plain --endpoint-url "$R2_ENDPOINT" --only-show-errors
+        echo "${DEST}/files.txt.sig"

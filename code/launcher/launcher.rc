@@ -1,0 +1,4 @@
+#include <winresrc.h>
+
+1 ICON "quakelive.ico"
+1 RT_MANIFEST "launcher.manifest"

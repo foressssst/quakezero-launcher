@@ -1,0 +1,28 @@
+name: Control
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  control:
+    name: control
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Revisar
+      env:
+        CONTROL_PATRONES: ${{ secrets.CONTROL_PATRONES }}
+        EVENTO: ${{ github.event_name }}
+        BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        CABEZA: ${{ github.event.pull_request.head.sha || github.sha }}
+        MODO: ${{ github.event.repository.private && 'privado' || 'publico' }}
+      run: python3 .github/control.py "$MODO"
