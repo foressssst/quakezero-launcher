@@ -17770,6 +17770,16 @@ static void Fr_Pill(int index, float x, float y, float top, float bottom, int te
     }
 }
 
+static void Fr_Name(const steamFriend_t* f, float x, float mid, Uint32 rgba, float width) {
+    char nick[104];
+    float used = Draw_NameFit(FONT_SV_NAME, x, mid, rgba, f->name, 0.5f, width) + Text_Width(FONT_SV_NAME, " ", -1);
+
+    if (f->nick[0] && width - used > Text_Width(FONT_SV_NAME, "(...)", -1)) {
+        SDL_snprintf(nick, sizeof(nick), "(%s)", f->nick);
+        Draw_NameFit(FONT_SV_NAME, x + used, mid, COL_W70, nick, 0.5f, width - used);
+    }
+}
+
 static void Fr_Row(int k, int index, float x, float y, float w, float h, float top, float bottom) {
     const steamFriend_t* f = &frList[index];
     char state[200], line[200];
@@ -17805,7 +17815,7 @@ static void Fr_Row(int k, int index, float x, float y, float w, float h, float t
         limit -= 8.0f;
     }
     tx = ax + FR_AVATAR + 12.0f;
-    Draw_NameFit(FONT_SV_NAME, tx, y + 17.0f, f->persona == STEAMF_OFF ? COL_W70 : COL_WHITE, f->name, 0.5f, limit - tx);
+    Fr_Name(f, tx, y + 17.0f, f->persona == STEAMF_OFF ? COL_W70 : COL_WHITE, limit - tx);
     Fr_StateText(f, state, sizeof(state));
     Draw_Text(FONT_SV_OF, tx, Text_Mid(FONT_SV_OF, y + 33.0f), color, Text_Fit(FONT_SV_OF, state, right - tx), -1);
     if (h > FR_ROW) {
@@ -17828,7 +17838,7 @@ static void Box_InviteRow(int k, int index, float x, float y, float w) {
     Draw_Round(ax + FR_AVATAR - 5.5f, ay + FR_AVATAR - 5.5f, 7.0f, 7.0f, 3.5f, Col_Mix(COL_P2, color | 0xFFu, (float)(color & 255) / 255.0f));
     boxInviteId[k] = f->id;
     Fr_Pill(BTN_INV_0 + k, px, y + (FR_ROW - 20.0f) * 0.5f, boxClipTop, boxClipBottom, text, boxOpen, sent);
-    Draw_NameFit(FONT_SV_NAME, tx, y + 17.0f, COL_WHITE, f->name, 0.5f, px - 8.0f - tx);
+    Fr_Name(f, tx, y + 17.0f, COL_WHITE, px - 8.0f - tx);
     Fr_StateText(f, state, sizeof(state));
     Draw_Text(FONT_SV_OF, tx, Text_Mid(FONT_SV_OF, y + 33.0f), color, Text_Fit(FONT_SV_OF, state, px - 8.0f - tx), -1);
 }
@@ -17894,7 +17904,7 @@ static float Box_Friends(float x, float y, float w, bool draw) {
         }
         if (draw) {
             Fr_Face(index, x + 6.0f, mid - 12.0f, 24.0f, 6.0f);
-            Draw_NameFit(FONT_SV_NAME, x + 38.0f, mid, COL_WHITE, frList[index].name, 0.5f, w - 44.0f);
+            Fr_Name(&frList[index], x + 38.0f, mid, COL_WHITE, w - 44.0f);
         }
         row += BOX_ROW;
         n++;
