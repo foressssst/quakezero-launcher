@@ -10337,7 +10337,7 @@ static bool Demo_SafeName(const char* name) {
         char c = *name;
 
         if (!(c >= '0' && c <= '9') && !(c >= 'a' && c <= 'z') && !(c >= 'A' && c <= 'Z') && c != '.' && c != '-' &&
-            c != '_' && c != '~') {
+            c != '_' && c != '~' && c != '(' && c != ')') {
             return false;
         }
     }
@@ -13926,7 +13926,8 @@ static bool Local_Word(const char* s, size_t most, bool digits) {
 }
 
 static void Local_Parse(localDemo_t* d) {
-    char base[128], *field[6], *p, sep;
+    char base[128], *p, sep;
+    const char* field[6];
     int n = 0;
     size_t i;
 
@@ -13952,6 +13953,17 @@ static void Local_Parse(localDemo_t* d) {
     if (sep == '~' && n >= 4) {
         field[0] = field[2];
         field[1] = field[3];
+    } else if (sep == '-' && n >= 5 && !SDL_strcasecmp(field[1], "vs")) {
+        int k = 4;
+
+        while (k < n && !SDL_isdigit((unsigned char)field[k][0])) {
+            k++;
+        }
+        if (k >= n) {
+            return;
+        }
+        field[0] = "Duel";
+        field[1] = field[k - 1];
     } else if (sep == '-' && n >= 3) {
         int k = 2;
 
@@ -13983,15 +13995,28 @@ static SDL_EnumerationResult SDLCALL Local_Each(void* data, const char* dir, con
     localDemo_t* d;
 
     (void)data;
-    if (localCount >= LOCAL_MAX || !ext || SDL_strncasecmp(ext, ".dm_", 4) || SDL_strlen(name) >= sizeof(localDemos[0].file) ||
-        !Demo_SafeName(name)) {
+    if (!ext || SDL_strncasecmp(ext, ".dm_", 4) || SDL_strlen(name) >= sizeof(localDemos[0].file) || !Demo_SafeName(name)) {
         return SDL_ENUM_CONTINUE;
     }
     SDL_snprintf(path, sizeof(path), "%s%s", dir, name);
     if (!SDL_GetPathInfo(path, &info) || info.type != SDL_PATHTYPE_FILE) {
         return SDL_ENUM_CONTINUE;
     }
-    d = &localDemos[localCount++];
+    if (localCount < LOCAL_MAX) {
+        d = &localDemos[localCount++];
+    } else {
+        int i, oldest = 0;
+
+        for (i = 1; i < localCount; i++) {
+            if (localDemos[i].when < localDemos[oldest].when) {
+                oldest = i;
+            }
+        }
+        if (info.modify_time <= localDemos[oldest].when) {
+            return SDL_ENUM_CONTINUE;
+        }
+        d = &localDemos[oldest];
+    }
     SDL_zerop(d);
     SDL_strlcpy(d->file, name, sizeof(d->file));
     d->bytes = (Sint64)info.size;
