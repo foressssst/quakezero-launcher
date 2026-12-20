@@ -602,6 +602,7 @@ typedef struct {
     char url[512];
     char hash[65];
     Sint64 size;
+    bool unsignedYet;
 } pack_t;
 
 unsigned char* Launcher_DecodeJpeg(const unsigned char* data, unsigned long size, int* width, int* height, int denom);
@@ -4222,15 +4223,8 @@ static bool Release_Tag(const char* json, char* tag, int size) {
     return n && p[n] == '"' && Version_Parts(tag[0] == 'v' ? tag + 1 : tag, parts);
 }
 
-static bool Files_Signed(const char* version, const char* text) {
-    char url[256], sig[256];
-
-    SDL_snprintf(url, sizeof(url), FILES_ROOT "v%s/files.txt.sig", version);
-    return Http_Get(url, sig, sizeof(sig)) && Files_Check(version, text, sig);
-}
-
 static bool Files_Find(pack_t* pack) {
-    char url[256], text[2048];
+    char url[256], text[2048], sig[256];
     const char* p = text;
     char* end;
     size_t n = strlen(PACKAGE);
@@ -4240,7 +4234,15 @@ static bool Files_Find(pack_t* pack) {
         return false;
     }
     SDL_snprintf(url, sizeof(url), FILES_ROOT "v%s/files.txt", pack->version);
-    if (!Http_Get(url, text, sizeof(text)) || !Files_Signed(pack->version, text)) {
+    if (!Http_Get(url, text, sizeof(text))) {
+        return false;
+    }
+    SDL_snprintf(url, sizeof(url), FILES_ROOT "v%s/files.txt.sig", pack->version);
+    if (!Http_Get(url, sig, sizeof(sig))) {
+        pack->unsignedYet = true;
+        return false;
+    }
+    if (!Files_Check(pack->version, text, sig)) {
         return false;
     }
     while (p && *p) {
@@ -4369,7 +4371,8 @@ static int SDLCALL Check_Thread(void* unused) {
     Json_Text(Json_Value(httpText, "\"body\""), latestNotes, sizeof(latestNotes));
     Package_Find(httpText, &packLatest);
     order = Version_Compare(latestVersion, installedVersion);
-    updateAvailable = order > 0 || (order < 0 && !betaChannel && packLatest.url[0] && strstr(installedVersion, "-preview-"));
+    updateAvailable = !packLatest.unsignedYet &&
+                      (order > 0 || (order < 0 && !betaChannel && packLatest.url[0] && strstr(installedVersion, "-preview-")));
 #ifdef LAUNCHER_SHOT
     Notes_Fetch(httpText);
     SDL_SetAtomicInt(&notesReady, 1);
