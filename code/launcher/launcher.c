@@ -6741,11 +6741,35 @@ static void Beta_Set(bool on) {
     checkPending = !Check_Again();
 }
 
+static void Path_Reveal(const char* path) {
+#ifdef __APPLE__
+    static const char hex[] = "0123456789ABCDEF";
+    char url[3700];
+    size_t n = SDL_strlcpy(url, "file://", sizeof(url));
+
+    for (; *path && n + 4 < sizeof(url); path++) {
+        unsigned char c = (unsigned char)*path;
+
+        if (SDL_isalnum(c) || c == '/' || c == '-' || c == '_' || c == '.' || c == '~') {
+            url[n++] = (char)c;
+        } else {
+            url[n++] = '%';
+            url[n++] = hex[c >> 4];
+            url[n++] = hex[c & 15];
+        }
+    }
+    url[n] = '\0';
+    SDL_OpenURL(url);
+#else
+    SDL_OpenURL(path);
+#endif
+}
+
 static void Folder_Game(void) {
     char path[1200];
 
     SDL_snprintf(path, sizeof(path), "%sbaseqz", basePath);
-    SDL_OpenURL(path);
+    Path_Reveal(path);
 }
 
 static void Setup_Rerun(void) {
@@ -14000,7 +14024,7 @@ static void Local_Folder(void) {
 
     SDL_snprintf(path, sizeof(path), "%sbaseqz/demos", basePath);
     SDL_CreateDirectory(path);
-    SDL_OpenURL(path);
+    Path_Reveal(path);
 }
 
 static void Local_Row(const localDemo_t* d, int index, float x, float y, float w, const float* col) {
