@@ -11504,6 +11504,7 @@ static void Draw_SideHead(void) {
 }
 
 static int Fav_Find(const char* addr);
+static bool Srv_Pass(const listed_t* l);
 
 static void Side_Pick(void) {
     int i, pass;
@@ -11511,7 +11512,7 @@ static void Side_Pick(void) {
     sideCount = 0;
     for (pass = 0; pass < 4; pass++) {
         for (i = 0; i < srvCount && sideCount < SIDE_ROWS; i++) {
-            if ((Fav_Find(srvList[i].s.addr) >= 0) == (pass < 2) && (srvList[i].s.players > 0) == (pass % 2 == 0)) {
+            if (Srv_Pass(&srvList[i]) && (Fav_Find(srvList[i].s.addr) >= 0) == (pass < 2) && (srvList[i].s.players > 0) == (pass % 2 == 0)) {
                 sidePick[sideCount++] = i;
             }
         }
@@ -15698,16 +15699,17 @@ static bool Srv_Base(const listed_t* l) {
            SDL_strcasestr(s->mode, srvText) || SDL_strcasestr(l->tags, srvText);
 }
 
-static bool Srv_Match(const listed_t* l) {
+static bool Srv_Pass(const listed_t* l) {
     const server_t* s = &l->s;
 
     if ((srvNoEmpty && s->players <= 0) || (srvNoFull && ((s->max > 0 && s->players >= s->max) || l->arena == 1))) {
         return false;
     }
-    if (srvPing && l->ping >= 0 && l->ping > srvPings[srvPing]) {
-        return false;
-    }
-    return Srv_Base(l);
+    return !srvPing || l->ping < 0 || l->ping <= srvPings[srvPing];
+}
+
+static bool Srv_Match(const listed_t* l) {
+    return Srv_Pass(l) && Srv_Base(l);
 }
 
 static float Srv_Chip(int index, float x, float y, float h, const char* text, bool on) {
