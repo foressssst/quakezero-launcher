@@ -13902,7 +13902,8 @@ static bool Local_Word(const char* s, size_t most, bool digits) {
 }
 
 static void Local_Parse(localDemo_t* d) {
-    char base[128], *field[6], *p, sep;
+    char base[128], *p, sep;
+    const char* field[6];
     int n = 0;
     size_t i;
 
@@ -13928,6 +13929,17 @@ static void Local_Parse(localDemo_t* d) {
     if (sep == '~' && n >= 4) {
         field[0] = field[2];
         field[1] = field[3];
+    } else if (sep == '-' && n >= 5 && !SDL_strcasecmp(field[1], "vs")) {
+        int k = 4;
+
+        while (k < n && !SDL_isdigit((unsigned char)field[k][0])) {
+            k++;
+        }
+        if (k >= n) {
+            return;
+        }
+        field[0] = "Duel";
+        field[1] = field[k - 1];
     } else if (sep == '-' && n >= 3) {
         int k = 2;
 
