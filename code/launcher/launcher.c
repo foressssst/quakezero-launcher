@@ -20353,7 +20353,7 @@ int main(int argc, char** argv) {
                     }
                     break;
                 case SDL_EVENT_WINDOW_MINIMIZED:
-                    if (tray && (!gameProcess || trayOnGame)) {
+                    if (tray && (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) && (!gameProcess || trayOnGame)) {
                         SDL_HideWindow(window);
                         SDL_RestoreWindow(window);
                     }
