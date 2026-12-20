@@ -17772,7 +17772,7 @@ static void Fr_Pill(int index, float x, float y, float top, float bottom, int te
 
 static void Fr_Name(const steamFriend_t* f, float x, float mid, Uint32 rgba, float width) {
     char nick[104];
-    float used = Draw_NameFit(FONT_SV_NAME, x, mid, rgba, f->name, 0.5f, width) + Text_Width(FONT_SV_NAME, " ", -1);
+    float used = Draw_NameFit(FONT_SV_NAME, x, mid, rgba, f->name, 0.5f, width) + 6.0f;
 
     if (f->nick[0] && width - used > Text_Width(FONT_SV_NAME, "(...)", -1)) {
         SDL_snprintf(nick, sizeof(nick), "(%s)", f->nick);
