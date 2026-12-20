@@ -13,6 +13,7 @@ enum { STEAMF_OWN_UNKNOWN, STEAMF_OWN_YES, STEAMF_OWN_NO };
 typedef struct {
     Uint64 id;
     char name[96];
+    char nick[96];
     int persona;
     int game;
     char state[16];

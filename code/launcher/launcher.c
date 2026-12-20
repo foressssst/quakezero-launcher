@@ -17797,9 +17797,34 @@ static void Fr_Pill(int index, float x, float y, float top, float bottom, int te
     }
 }
 
+static void Fr_Name(const steamFriend_t* f, float x, float mid, Uint32 rgba, float width) {
+    char nick[104];
+    float used = Draw_NameFit(FONT_SV_NAME, x, mid, rgba, f->name, 0.5f, width) + 6.0f;
+
+    if (f->nick[0] && width - used > Text_Width(FONT_SV_NAME, "(...)", -1)) {
+        SDL_snprintf(nick, sizeof(nick), "(%s)", f->nick);
+        Draw_NameFit(FONT_SV_NAME, x + used, mid, COL_W70, nick, 0.5f, width - used);
+    }
+}
+
+static void Fr_State(const steamFriend_t* f, float x, float mid, Uint32 rgba, float width) {
+    char state[200], nick[120];
+    float used = 0.0f;
+
+    Fr_StateText(f, state, sizeof(state));
+    if (f->nick[0]) {
+        float room = width * 0.6f - Text_Width(FONT_SV_OF, "() · ", -1);
+
+        SDL_snprintf(nick, sizeof(nick), "(%s) · ", Text_Fit(FONT_SV_OF, f->nick, room));
+        Draw_Text(FONT_SV_OF, x, Text_Mid(FONT_SV_OF, mid), COL_W70, nick, -1);
+        used = Text_Width(FONT_SV_OF, nick, -1);
+    }
+    Draw_Text(FONT_SV_OF, x + used, Text_Mid(FONT_SV_OF, mid), rgba, Text_Fit(FONT_SV_OF, state, width - used), -1);
+}
+
 static void Fr_Row(int k, int index, float x, float y, float w, float h, float top, float bottom) {
     const steamFriend_t* f = &frList[index];
-    char state[200], line[200];
+    char line[200];
     float clipTop = SDL_max(y, top), clipBottom = SDL_min(y + h, bottom), right = x + w - 10.0f, ax = x + 8.0f;
     float ay = y + (FR_ROW - FR_AVATAR) * 0.5f, hot = SDL_max(heat[BTN_FR_ROW_0 + k], heat[BTN_FR_JOIN_0 + k]), tx, limit;
     bool card = Fr_Addr(f->connect);
@@ -17833,8 +17858,7 @@ static void Fr_Row(int k, int index, float x, float y, float w, float h, float t
     }
     tx = ax + FR_AVATAR + 12.0f;
     Draw_NameFit(FONT_SV_NAME, tx, y + 17.0f, f->persona == STEAMF_OFF ? COL_W70 : COL_WHITE, f->name, 0.5f, limit - tx);
-    Fr_StateText(f, state, sizeof(state));
-    Draw_Text(FONT_SV_OF, tx, Text_Mid(FONT_SV_OF, y + 33.0f), color, Text_Fit(FONT_SV_OF, state, right - tx), -1);
+    Fr_State(f, tx, y + 33.0f, color, right - tx);
     if (h > FR_ROW) {
         Fr_Line(f, line, sizeof(line), right - tx);
         Draw_Text(FONT_SV_OF, tx, Text_Mid(FONT_SV_OF, y + 50.0f), COL_W70, line, -1);
@@ -17843,7 +17867,6 @@ static void Fr_Row(int k, int index, float x, float y, float w, float h, float t
 
 static void Box_InviteRow(int k, int index, float x, float y, float w) {
     const steamFriend_t* f = &frList[index];
-    char state[200];
     bool sent = Box_Invited(f->id);
     int text = sent ? TXT_INVITED : TXT_INVITE;
     float ax = x + 6.0f, ay = y + (FR_ROW - FR_AVATAR) * 0.5f, pw = Fr_PillWidth(text), px = x + w - 6.0f - pw;
@@ -17856,8 +17879,7 @@ static void Box_InviteRow(int k, int index, float x, float y, float w) {
     boxInviteId[k] = f->id;
     Fr_Pill(BTN_INV_0 + k, px, y + (FR_ROW - 20.0f) * 0.5f, boxClipTop, boxClipBottom, text, boxOpen, sent);
     Draw_NameFit(FONT_SV_NAME, tx, y + 17.0f, COL_WHITE, f->name, 0.5f, px - 8.0f - tx);
-    Fr_StateText(f, state, sizeof(state));
-    Draw_Text(FONT_SV_OF, tx, Text_Mid(FONT_SV_OF, y + 33.0f), color, Text_Fit(FONT_SV_OF, state, px - 8.0f - tx), -1);
+    Fr_State(f, tx, y + 33.0f, color, px - 8.0f - tx);
 }
 
 static float Box_Invite(float x, float y, float w, bool draw) {
@@ -17921,7 +17943,7 @@ static float Box_Friends(float x, float y, float w, bool draw) {
         }
         if (draw) {
             Fr_Face(index, x + 6.0f, mid - 12.0f, 24.0f, 6.0f);
-            Draw_NameFit(FONT_SV_NAME, x + 38.0f, mid, COL_WHITE, frList[index].name, 0.5f, w - 44.0f);
+            Fr_Name(&frList[index], x + 38.0f, mid, COL_WHITE, w - 44.0f);
         }
         row += BOX_ROW;
         n++;

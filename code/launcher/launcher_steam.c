@@ -638,7 +638,6 @@ static void Steam_Rebuild(void) {
     for (i = 0; i < n && count < STEAMF_MAX; i++) {
         steamFriend_t* f = &work[count];
         gameInfo_t game;
-        const char* nick;
         Uint64 id = Friend_ByIndex(i);
 
         if (!id) {
@@ -647,8 +646,8 @@ static void Steam_Rebuild(void) {
         SDL_zerop(f);
         SDL_zero(game);
         f->id = id;
-        nick = Friend_Text(11, id);
-        SDL_strlcpy(f->name, nick[0] ? nick : Friend_Text(7, id), sizeof(f->name));
+        SDL_strlcpy(f->name, Friend_Text(7, id), sizeof(f->name));
+        SDL_strlcpy(f->nick, Friend_Text(11, id), sizeof(f->nick));
         f->persona = ((int (*)(void*, Uint64))VT(steamFriends, 6))(steamFriends, id);
         if (((bool (*)(void*, Uint64, gameInfo_t*))VT(steamFriends, 8))(steamFriends, id, &game) && game.game) {
             f->game = (Uint32)(game.game & 0xFFFFFF) == QL_APP ? STEAMF_GAME_QL : STEAMF_GAME_OTHER;
