@@ -571,24 +571,66 @@ static float Nav_MoreWidth(void) {
     return Caps_Width(FONT_NAV, T(TXT_NAV_MORE), TRACK_NAV) + 4.0f + MORE_ICON;
 }
 
-static float Nav_Gap(void) {
-    float total = 0.0f, room = CTRL_R - CTRL_W * 5.0f - 16.0f - NAV_X;
-    int i, n = 0;
+static float Nav_Text(int* count) {
+    float total = 0.0f;
+    int i;
 
+    *count = 0;
     for (i = 0; i < NAV_ITEMS; i++) {
         if (Nav_Has(i) && !Nav_Folded(i)) {
             total += Caps_Width(FONT_NAV, T(navNames[i]), TRACK_NAV);
-            n++;
+            ++*count;
         }
     }
     if (Club_On()) {
         total += Nav_MoreWidth();
-        n++;
+        ++*count;
     }
-    if (n < 2) {
-        return NAV_GAP;
+    return total;
+}
+
+static bool Me_SteamId(char* out, size_t size);
+
+static float topMe, topFind, topLeft;
+static bool topName, topLabel;
+
+static const char* Me_Name(void) {
+    return Club_On() && meProfile.raw[0] ? meProfile.raw : frMeName;
+}
+
+static float Me_Width(void) {
+    float w = topName && Me_Name()[0] ? Name_Width(FONT_SV_NAME, Me_Name(), 0.5f, TOP_NAME) : 0.0f;
+
+    return TOP_FACE + 8.0f + (w > 0.0f ? w + 18.0f : 0.0f);
+}
+
+static float Find_Width(void) {
+    return topLabel ? SEARCH_ICON + Text_Width(FONT_SMALL, T(TXT_SEARCH), -1) + 40.0f : CTRL_W;
+}
+
+static void Top_Fit(void) {
+    char id[24];
+    bool shown = Nav_Shown(), me = shown && Me_SteamId(id, sizeof(id)), find = shown && Club_On();
+    int n = 0, k;
+    float nav = shown ? Nav_Text(&n) : 0.0f;
+
+    for (k = 0; k < 3; k++) {
+        topName = k < 1;
+        topLabel = k < 2;
+        topMe = me ? Me_Width() : 0.0f;
+        topFind = find ? Find_Width() : 0.0f;
+        topLeft = CTRL_R - CTRL_W * (shown ? 3.0f : 2.0f) - (me ? topMe + TOP_GAP : 0.0f) - (find ? topFind + 8.0f : 0.0f);
+        if (NAV_X + nav + 18.0f * (float)(n - 1) <= topLeft - 28.0f) {
+            break;
+        }
     }
-    return SDL_clamp((room - total) / (float)(n - 1), 10.0f, NAV_GAP);
+}
+
+static float Nav_Gap(void) {
+    int n;
+    float total = Nav_Text(&n);
+
+    return n < 2 ? NAV_GAP : SDL_clamp((topLeft - 28.0f - NAV_X - total) / (float)(n - 1), 10.0f, NAV_GAP);
 }
 
 static void Nav_More(float x, float gap, bool live) {
@@ -643,8 +685,10 @@ static void Draw_Nav(void) {
 
 static void Draw_Top(void) {
     const button_t* b;
+    float x;
     int i;
 
+    Top_Fit();
     Draw_Lights();
     Draw_Image(&logo, LOGO_X, TOP_MID - LOGO * 0.5f, LOGO, LOGO, 1.0f);
     if (Season_On()) {
@@ -653,9 +697,10 @@ static void Draw_Top(void) {
     Draw_Caps(FONT_BRAND, LOGO_X + LOGO + 14.0f, TOP_MID, COL_WHITE, install.active ? "Quake Zero installer" : "Quake Zero", TRACK_CAPS);
     Draw_Nav();
 
-    Button_Set(BTN_DISCORD, CTRL_R - CTRL_W * 3.0f, CTRL_Y, CTRL_W, CTRL_H, true);
-    Button_Set(BTN_OPTS, CTRL_R - CTRL_W * 2.0f, CTRL_Y, CTRL_W, CTRL_H, gameFound && !install.active && setup.step == STEP_NONE);
-    Button_Set(BTN_LANG, CTRL_R - CTRL_W, CTRL_Y, CTRL_W, CTRL_H, langFlags[lang].tex != NULL);
+    x = topLeft + (topFind > 0.0f ? topFind + 8.0f : 0.0f);
+    Button_Set(BTN_DISCORD, x, CTRL_Y, CTRL_W, CTRL_H, true);
+    Button_Set(BTN_LANG, x + CTRL_W, CTRL_Y, CTRL_W, CTRL_H, langFlags[lang].tex != NULL);
+    Button_Set(BTN_OPTS, x + CTRL_W * 2.0f, CTRL_Y, CTRL_W, CTRL_H, Nav_Shown());
     Button_Set(BTN_MIN, WIN_R - CTRL_W * 2.0f, CTRL_Y, CTRL_W, CTRL_H, true);
     Button_Set(BTN_CLOSE, WIN_R - CTRL_W, CTRL_Y, CTRL_W, CTRL_H, true);
     for (i = BTN_DISCORD; i <= BTN_CLOSE; i++) {
@@ -677,10 +722,10 @@ static void Draw_Top(void) {
     }
     b = &buttons[BTN_LANG];
     if (b->visible) {
-        Draw_Image(&langFlags[lang], b->x + (b->w - FLAG_SIDE) * 0.5f, b->y + (b->h - FLAG_SIDE) * 0.5f, FLAG_SIDE, FLAG_SIDE, 1.0f);
+        Draw_Image(&langFlags[lang], b->x + (b->w - TOP_FLAG) * 0.5f, b->y + (b->h - TOP_FLAG) * 0.5f, TOP_FLAG, TOP_FLAG, 1.0f);
     }
     b = &buttons[BTN_MIN];
-    Draw_Rect(b->x + 16.0f, b->y + 18.0f, 12.0f, 1.0f, COL_WHITE);
+    Draw_Rect(b->x + 16.0f, b->y + b->h * 0.5f, 12.0f, 1.0f, COL_WHITE);
     b = &buttons[BTN_CLOSE];
     Draw_Spin(&iconSlash, b->x + (b->w - CLOSE_ICON) * 0.5f, b->y + (b->h - CLOSE_ICON) * 0.5f, 0.0f, COL_WHITE);
     Draw_Spin(&iconSlash, b->x + (b->w - CLOSE_ICON) * 0.5f, b->y + (b->h - CLOSE_ICON) * 0.5f, 90.0f, COL_WHITE);
@@ -1472,44 +1517,59 @@ static void Draw_More(void) {
     }
 }
 
-static void Draw_Options(void) {
+static bool Option_On(int i) {
+    const bool on[] = {betaChannel, autoUpdateOn, startupOn, trayOnGame, demosOn, qlNameOn};
+
+    return i >= OPTS_TOGGLES && on[i - OPTS_TOGGLES];
+}
+
+static void Option_Row(int i, float x, float y, float open, bool armed) {
     static const int labels[OPTS_ROWS] = {TXT_OPEN_FOLDER, TXT_RUN_SETUP, TXT_REPAIR, TXT_CHECK_NOW, TXT_OPT_COMMANDS, TXT_REPORT_MENU, TXT_BETA, TXT_AUTO_UPDATE, TXT_STARTUP, TXT_TRAY_GAME,
 #ifdef _WIN32
                                           TXT_DEMOS_OPEN, TXT_QL_NAME
 #endif
     };
-    float open = optsHeat * optsHeat * (3.0f - 2.0f * optsHeat);
-    float drop = Menu_Drop(open);
-    bool armed;
-    int i;
+    const float sw = 30.0f, sh = 18.0f;
+    float mid = y + Menu_Drop(open) + OPTS_ROW * 0.5f, hot = heat[BTN_MENU_0 + i], sx = x + OPTS_COL - 14.0f - sw, sy = mid - sh * 0.5f;
+    bool on = Option_On(i);
+
+    Button_Set(BTN_MENU_0 + i, x, y, OPTS_COL, OPTS_ROW, optsOpen);
+    if (open <= 0.0f) {
+        return;
+    }
+    Menu_Item(&buttons[BTN_MENU_0 + i], hot, false, open);
+    Draw_Text(FONT_TEXT, x + 14.0f, Text_Mid(FONT_TEXT, mid), Col_Alpha(on || armed ? COL_WHITE : Col_Mix(COL_W85, COL_WHITE, hot), open), T(armed ? TXT_SETUP_CONFIRM : labels[i]), -1);
+    if (i >= OPTS_TOGGLES) {
+        Draw_Round(sx, sy, sw, sh, sh * 0.5f, Col_Alpha(on ? COL_WHITE : COL_P4, open));
+        Draw_Round(on ? sx + sw - sh + 3.0f : sx + 3.0f, sy + 3.0f, sh - 6.0f, sh - 6.0f, (sh - 6.0f) * 0.5f, Col_Alpha(on ? COL_INK : COL_W70, open));
+    }
+}
+
+static void Draw_Options(void) {
+    static const int heads[4] = {TXT_SET_UPDATES, TXT_SET_GAME, TXT_SET_LAUNCHER, TXT_SET_HELP};
+    static const int groups[4][4] = {{3, 7, 6, -1}, {0, 2, 1, -1}, {8, 9, 10, 11}, {4, 5, -1, -1}};
+    float open = optsHeat * optsHeat * (3.0f - 2.0f * optsHeat), y = 0.0f;
+    int g, k;
 
     if (!optsOpen || (setupArmed && SDL_GetTicks() - setupArmed > 4000)) {
         setupArmed = 0;
     }
-    armed = setupArmed != 0;
-    for (i = 0; i < OPTS_ROWS; i++) {
-        float y = OPTS_Y + MENU_PAD + OPTS_ROW * (float)i + (i >= OPTS_ACTIONS ? OPTS_GAP : 0.0f);
-
-        Button_Set(BTN_MENU_0 + i, OPTS_X + MENU_PAD, y, OPTS_W - MENU_PAD * 2.0f, OPTS_ROW, optsOpen);
+    if (open > 0.0f) {
+        Menu_Back(OPTS_X, OPTS_W, OPTS_H, open);
     }
-    if (open <= 0.0f) {
-        return;
-    }
-    Menu_Back(OPTS_X, OPTS_W, OPTS_H, open);
-    Draw_Hair(OPTS_X + MENU_PAD + 10.0f, OPTS_Y + drop + MENU_PAD + OPTS_ROW * (float)OPTS_ACTIONS + OPTS_GAP * 0.5f, OPTS_W - MENU_PAD * 2.0f - 20.0f, Col_Alpha(COL_P4, open));
-    for (i = 0; i < OPTS_ROWS; i++) {
-        const button_t* b = &buttons[BTN_MENU_0 + i];
-        float mid = b->y + drop + b->h * 0.5f, hot = heat[BTN_MENU_0 + i];
-        bool on = i == 6 ? betaChannel : i == 7 ? autoUpdateOn : i == 8 ? startupOn : i == 9 ? trayOnGame : i == 10 ? demosOn : i == 11 ? qlNameOn : false;
+    for (g = 0; g < 4; g++) {
+        float x = OPTS_X + MENU_PAD * 2.0f + (g > 1 ? OPTS_COL + MENU_PAD : 0.0f);
 
-        Menu_Item(b, hot, false, open);
-        Draw_Text(FONT_TEXT, b->x + 14.0f, Text_Mid(FONT_TEXT, mid), Col_Alpha(on || (armed && i == 1) ? COL_WHITE : Col_Mix(COL_W70, COL_WHITE, hot), open),
-                  T(armed && i == 1 ? TXT_SETUP_CONFIRM : labels[i]), -1);
-        if (i >= OPTS_ACTIONS) {
-            float sw = 30.0f, sh = 18.0f, sx = b->x + b->w - 14.0f - sw, sy = mid - sh * 0.5f;
-
-            Draw_Round(sx, sy, sw, sh, sh * 0.5f, Col_Alpha(on ? COL_WHITE : COL_P4, open));
-            Draw_Round(on ? sx + sw - sh + 3.0f : sx + 3.0f, sy + 3.0f, sh - 6.0f, sh - 6.0f, (sh - 6.0f) * 0.5f, Col_Alpha(on ? COL_INK : COL_W70, open));
+        y = g % 2 ? y + OPTS_GAP : OPTS_Y + MENU_PAD;
+        if (open > 0.0f) {
+            Draw_Caps(FONT_SV_HEAD, x + 14.0f, y + Menu_Drop(open) + OPTS_HEAD * 0.5f + 2.0f, Col_Alpha(COL_W70, open), T(heads[g]), 1.1f);
+        }
+        y += OPTS_HEAD;
+        for (k = 0; k < 4; k++) {
+            if (groups[g][k] >= 0 && groups[g][k] < OPTS_ROWS) {
+                Option_Row(groups[g][k], x, y, open, groups[g][k] == 1 && setupArmed);
+                y += OPTS_ROW;
+            }
         }
     }
 }
@@ -1919,55 +1979,59 @@ static bool Me_SteamId(char* out, size_t size) {
     return id && Steam_IdValid(out);
 }
 
-static void Draw_Me(void) {
-    bool shown = gameFound && !install.active && setup.step == STEP_NONE;
-    char id[24];
+static void Fr_Icon(float x, float mid, Uint32 rgba);
 
-    if (shown && Me_SteamId(id, sizeof(id))) {
-        char key[sizeof(pics[0].key)];
-        const frAvatar_t* av = Fr_Avatar(SDL_strtoull(id, NULL, 10));
-        const pic_t* pic = NULL;
-        float x = CTRL_R - CTRL_W * 4.0f, mid = TOP_MID;
+static void Me_Face(const char* id, float x, float y) {
+    char key[sizeof(pics[0].key)], first[8];
+    const frAvatar_t* av = Fr_Avatar(SDL_strtoull(id, NULL, 10));
+    const pic_t* pic = NULL;
+    const char *q = frMeName, *up;
 
-        Button_Set(BTN_ME, x, CTRL_Y, CTRL_W, CTRL_H, true);
-        if (heat[BTN_ME] > 0.0f) {
-            Draw_Round(x, CTRL_Y, CTRL_W, CTRL_H, ITEM_R, Col_Alpha(COL_HUSH, heat[BTN_ME]));
-        }
-        if (!(av && av->img.tex) && meProfile.avatar[0]) {
-            SDL_snprintf(key, sizeof(key), "a:%s", meProfile.avatar);
-            pic = Pic_Find(key);
-        }
-        x += (CTRL_W - 24.0f) * 0.5f;
-        if (av && av->img.tex) {
-            Draw_RoundImage(&av->img, x, mid - 12.0f, 24.0f, 24.0f, 5.0f, COL_WHITE);
-        } else if (pic && pic->img.tex) {
-            Draw_RoundImage(&pic->img, x, mid - 12.0f, 24.0f, 24.0f, 5.0f, Col_Gray(1.0f, pic->heat));
-        } else if (frMeName[0]) {
-            const char* q = frMeName;
-            const char* up;
-            char first[8];
-
+    if (meProfile.avatar[0]) {
+        SDL_snprintf(key, sizeof(key), "a:%s", meProfile.avatar);
+        pic = Pic_Find(key);
+    }
+    if (av && av->img.tex) {
+        Draw_RoundImage(&av->img, x, y, TOP_FACE, TOP_FACE, ITEM_R, COL_WHITE);
+    } else if (pic && pic->img.tex) {
+        Draw_RoundImage(&pic->img, x, y, TOP_FACE, TOP_FACE, ITEM_R, Col_Gray(1.0f, pic->heat));
+    } else {
+        Draw_Round(x, y, TOP_FACE, TOP_FACE, ITEM_R, frMeName[0] ? Col_Hue(frMeName) : COL_P4);
+        if (!frMeName[0]) {
+            Fr_Icon(x + (TOP_FACE - 18.0f) * 0.5f, y + TOP_FACE * 0.5f, COL_W85);
+        } else {
             Text_Code(&q);
             SDL_strlcpy(first, frMeName, SDL_min(sizeof(first), (size_t)(q - frMeName) + 1));
             up = Text_Upper(first);
-            Draw_Round(x, mid - 12.0f, 24.0f, 24.0f, 5.0f, Col_Mix(COL_P2, Col_Hue(frMeName), 1.0f));
-            Draw_Text(FONT_TINY, x + (24.0f - Text_Width(FONT_TINY, up, -1)) * 0.5f, Text_Mid(FONT_TINY, mid), Col_Gray(0.95f, 1.0f), up, -1);
-        } else {
-            Draw_Round(x, mid - 12.0f, 24.0f, 24.0f, 5.0f, COL_P3);
+            Draw_Text(FONT_SV_COUNT, x + (TOP_FACE - Text_Width(FONT_SV_COUNT, up, -1)) * 0.5f, Text_Mid(FONT_SV_COUNT, y + TOP_FACE * 0.5f), Col_Gray(0.95f, 1.0f), up, -1);
+        }
+    }
+}
+
+static void Draw_Me(void) {
+    char id[24];
+
+    if (topMe > 0.0f && Me_SteamId(id, sizeof(id))) {
+        float x = CTRL_R - topMe, lit = hubOpen && hubTab == HUB_PROFILE && !SDL_strcmp(hubWho, id) ? 1.0f : heat[BTN_ME];
+
+        Button_Set(BTN_ME, x, CTRL_Y, topMe, CTRL_H, true);
+        Draw_Round(x, CTRL_Y, topMe, CTRL_H, 13.0f, Col_Alpha(COL_WHITE, 0.09f + 0.09f * lit));
+        Me_Face(id, x + 4.0f, CTRL_Y + 4.0f);
+        if (topMe > TOP_FACE + 8.0f) {
+            Draw_NameFit(FONT_SV_NAME, x + TOP_FACE + 14.0f, TOP_MID, COL_WHITE, Me_Name(), 0.5f, TOP_NAME);
         }
     } else {
         Button_Set(BTN_ME, 0.0f, 0.0f, 0.0f, 0.0f, false);
     }
-    if (shown && Club_On()) {
-        float x = CTRL_R - CTRL_W * 5.0f;
+    if (topFind > 0.0f) {
+        float lit = hubOpen && hubTab == HUB_SEARCH ? 1.0f : heat[BTN_SEARCH];
 
-        Button_Set(BTN_SEARCH, x, CTRL_Y, CTRL_W, CTRL_H, true);
-        if (hubOpen && hubTab == HUB_SEARCH) {
-            Draw_Round(x, CTRL_Y, CTRL_W, CTRL_H, ITEM_R, Col_Alpha(COL_WHITE, 0.09f));
-        } else if (heat[BTN_SEARCH] > 0.0f) {
-            Draw_Round(x, CTRL_Y, CTRL_W, CTRL_H, ITEM_R, Col_Alpha(COL_P2, heat[BTN_SEARCH]));
+        Button_Set(BTN_SEARCH, topLeft, CTRL_Y, topFind, CTRL_H, true);
+        Draw_Round(topLeft, CTRL_Y, topFind, CTRL_H, PILL, Col_Alpha(COL_WHITE, 0.09f + 0.09f * lit));
+        Draw_Icon(&iconSearch, topLeft + (topLabel ? 14.0f : (CTRL_W - SEARCH_ICON) * 0.5f), TOP_MID - SEARCH_ICON * 0.5f, SEARCH_ICON, COL_WHITE);
+        if (topLabel) {
+            Draw_Text(FONT_SMALL, topLeft + 22.0f + SEARCH_ICON, Text_Mid(FONT_SMALL, TOP_MID), Col_Mix(COL_W85, COL_WHITE, lit), T(TXT_SEARCH), -1);
         }
-        Draw_Icon(&iconSearch, x + (CTRL_W - SEARCH_ICON) * 0.5f, TOP_MID - SEARCH_ICON * 0.5f, SEARCH_ICON, COL_WHITE);
     } else {
         Button_Set(BTN_SEARCH, 0.0f, 0.0f, 0.0f, 0.0f, false);
     }

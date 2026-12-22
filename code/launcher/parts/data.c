@@ -2612,7 +2612,7 @@ static void Lang_Flags(void) {
         SDL_zero(n);
         Flag_Copy(codes[i], &n);
         if (n.data) {
-            Image_FromPng(&langFlags[i], n.data, (unsigned int)n.size, FLAG_SIDE);
+            Image_FromPng(&langFlags[i], n.data, (unsigned int)n.size, TOP_FLAG);
             free(n.data);
         }
     }
@@ -2758,7 +2758,7 @@ static void Pics_Poll(void) {
                                : n->key[0] == 'i' ? 56.0f
                                : n->key[0] == 'c' ? 44.0f
                                : n->key[0] == 'z' ? 16.0f
-                                                  : 28.0f);
+                                                  : TOP_FACE);
                 }
                 if (pic->img.tex || n->data || ++pic->tries >= 3) {
                     pic->done = true;

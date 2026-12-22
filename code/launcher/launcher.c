@@ -111,7 +111,7 @@
 #define CTRL_R (WIN_R - CTRL_W * 2.0f - 10.0f)
 #define WIN_R (UI_W - 10.0f)
 #define CTRL_W 44.0f
-#define CTRL_H 36.0f
+#define CTRL_H 40.0f
 #define CTRL_Y (TOP_MID - CTRL_H * 0.5f)
 #define PANEL_LOW 316.0f
 #define PANEL_HIGH 80.0f
@@ -150,7 +150,6 @@
 #else
 #define OPTS_ROWS 10
 #endif
-#define OPTS_ACTIONS 6
 #define CMD_GROUPS 9
 #define CMD_SIDE 236.0f
 #define CMD_CAT 40.0f
@@ -159,16 +158,24 @@
 #define CHIP_H 30.0f
 #define SEG_H 40.0f
 #define GAME_ROW 54.0f
-#define OPTS_W 320.0f
+#define OPTS_TOGGLES 6
+#define OPTS_COL 312.0f
+#define OPTS_HEAD 36.0f
+#define OPTS_LINES 6
+#define OPTS_W (OPTS_COL * 2.0f + MENU_PAD * 5.0f)
 #define OPTS_ROW 40.0f
-#define OPTS_GAP 9.0f
+#define OPTS_GAP 10.0f
 #define OPTS_X (CTRL_R - OPTS_W)
 #define OPTS_Y (BAR_H + 8.0f)
-#define OPTS_H (OPTS_ROW * OPTS_ROWS + MENU_PAD * 2.0f + OPTS_GAP)
+#define OPTS_H (OPTS_HEAD * 2.0f + OPTS_ROW * OPTS_LINES + OPTS_GAP + MENU_PAD * 3.0f)
 #define LANG_W 196.0f
-#define LANG_X (CTRL_R - LANG_W)
+#define LANG_X (buttons[BTN_LANG].x + CTRL_W - LANG_W)
 #define LANG_H (OPTS_ROW * LANG_COUNT + MENU_PAD * 2.0f)
-#define GEAR_ICON 16.0f
+#define GEAR_ICON 20.0f
+#define TOP_FLAG 26.0f
+#define TOP_FACE 32.0f
+#define TOP_NAME 104.0f
+#define TOP_GAP 14.0f
 #define SEARCH_ICON 17.0f
 #define SRV_MAX 40
 #define SHOT_MAX 48
@@ -179,7 +186,7 @@
 #define SOFT_PEAK 180
 #define SIDE_ROWS 3
 #define STEAM_ICON 17.0f
-#define DISCORD_ICON 17.0f
+#define DISCORD_ICON 21.0f
 #define SEAL_ICON 15.0f
 #define BOX_SEAL 18.0f
 #define ART_END 517.0f
