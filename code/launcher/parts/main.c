@@ -142,7 +142,7 @@ static void Hub_Shot_Open(void) {
 
 int main(int argc, char** argv) {
     const char* shot = NULL;
-    bool running = true, moving = false, inside = false, shown = false, failed = false;
+    bool running = true, moving = false, inside = false, shown = false, failed = false, idle = false;
     int lastState = CHECK_RUNNING, forced = -1, press = -1, autoSteps = 0;
     Uint64 last, now;
     char stale[1100], failure[256];
@@ -482,7 +482,11 @@ int main(int argc, char** argv) {
     while (running) {
         SDL_Event event;
         bool busy = SDL_GetAtomicInt(&jobRun) == RUN_BUSY;
-        bool have = SDL_WaitEventTimeout(&event, !shown || moving ? 1 : lastState == CHECK_RUNNING || busy || Snow_Wanted() ? 33 : inside || findTyping ? 40 : 500);
+        bool have = SDL_WaitEventTimeout(&event, idle            ? (busy ? 100 : 500)
+                                                 : !shown || moving ? 1
+                                                 : lastState == CHECK_RUNNING || busy || Snow_Wanted() ? 33
+                                                 : inside || findTyping ? 40
+                                                                        : 500);
 
         while (have) {
             switch (event.type) {
@@ -638,10 +642,13 @@ int main(int argc, char** argv) {
         now = SDL_GetTicks();
         moving = Heat_Update((float)(now - last) / 1000.0f, lastState == CHECK_DONE && latestNotes[0]);
         last = now;
+        idle = !shot && shown && (SDL_GetWindowFlags(window) & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED | SDL_WINDOW_OCCLUDED)) != 0;
 #ifdef LAUNCHER_SHOT
         probeDraw = SDL_GetTicksNS();
 #endif
-        Draw_Frame();
+        if (!idle) {
+            Draw_Frame();
+        }
 #ifdef LAUNCHER_SHOT
         probeDraw = SDL_GetTicksNS() - probeDraw;
         if (shot && lastState != CHECK_RUNNING && !busy && autoSteps > 0 && install.active && !install.done && install.fail == FAIL_NONE) {
@@ -735,7 +742,9 @@ int main(int argc, char** argv) {
             }
             running = false;
         }
-        SDL_RenderPresent(renderer);
+        if (!idle) {
+            SDL_RenderPresent(renderer);
+        }
 #ifdef LAUNCHER_SHOT
         Probe_Frame();
 #endif
