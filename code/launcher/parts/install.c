@@ -146,13 +146,14 @@ static void Sort_Save(char* text, size_t size) {
 }
 
 static bool Menus_Open(void) {
-    return optsOpen || langOpen || moreOpen || frPick;
+    return optsOpen || langOpen || moreOpen || findOpen || frPick;
 }
 
 static void Menus_Close(void) {
     optsOpen = false;
     langOpen = false;
     moreOpen = false;
+    findOpen = false;
     frLast = frPick;
     frPick = 0;
 }

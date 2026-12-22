@@ -204,10 +204,11 @@ static void Draw_Frame(void) {
     Draw_Options();
     Draw_Languages();
     Draw_More();
+    Draw_Seek();
     if (boxOpen) {
         Buttons_Hide(BTN_PLAY, BTN_OPTS);
         Buttons_Hide(BTN_MENU_0, BTN_MAN_MORE);
-        Buttons_Hide(BTN_FR_ACT_0, BTN_FR_PANEL);
+        Buttons_Hide(BTN_FR_ACT_0, BTN_FIND_SHEET);
     }
     Draw_Box();
     if (reportOpen || reportHeat > 0.0f) {
@@ -323,6 +324,7 @@ static bool Heat_Update(float dt, bool notes) {
     moving |= Ease(&optsHeat, optsOpen ? 1.0f : 0.0f, dt * 7.0f);
     moving |= Ease(&langHeat, langOpen ? 1.0f : 0.0f, dt * 7.0f);
     moving |= Ease(&moreHeat, moreOpen ? 1.0f : 0.0f, dt * 7.0f);
+    moving |= Ease(&findHeat, findOpen ? 1.0f : 0.0f, dt * 9.0f);
     moving |= Ease(&frPickHeat, frPick ? 1.0f : 0.0f, dt * 7.0f);
     moving |= Hub_Update(dt);
     moving |= SDL_GetTicks() < rollUntil;
@@ -363,7 +365,7 @@ static void Hot_Set(int index) {
     }
     hotButton = index;
     if (cursorArrow && cursorHand) {
-        SDL_SetCursor(index >= 0 && index != BTN_HUB && index != BTN_FR_PANEL && index != BTN_FR_CARD ? cursorHand : cursorArrow);
+        SDL_SetCursor(index >= 0 && index != BTN_HUB && index != BTN_FR_PANEL && index != BTN_FR_CARD && index != BTN_FIND_SHEET ? cursorHand : cursorArrow);
     }
 }
 
@@ -532,7 +534,7 @@ static void Lang_Pick(int id) {
 }
 
 static bool Button_Press(int index) {
-    bool wasOpts = optsOpen, wasLang = langOpen, wasMore = moreOpen;
+    bool wasOpts = optsOpen, wasLang = langOpen, wasMore = moreOpen, wasFind = findOpen;
 
     Menus_Close();
     if (index >= BTN_REPORT_TEXT && index <= BTN_REPORT_CANCEL) {
@@ -559,6 +561,10 @@ static bool Button_Press(int index) {
     }
     if (index >= BTN_HUB_CLOSE && index <= BTN_HUB) {
         Hub_Press(index);
+        return false;
+    }
+    if (index >= BTN_FIND_TAB_0 && index <= BTN_FIND_SHEET) {
+        Seek_Press(index);
         return false;
     }
     if (index >= BTN_FR_ACT_0 && index <= BTN_FR_PANEL) {
@@ -636,10 +642,10 @@ static bool Button_Press(int index) {
             break;
         }
         case BTN_SEARCH:
-            if (hubOpen && hubTab == HUB_SEARCH) {
-                Hub_Close();
+            if (wasFind) {
+                findOpen = true;
             } else {
-                Hub_Open(HUB_SEARCH, NULL);
+                Seek_Open();
             }
             break;
         case BTN_CONNECT:
@@ -769,6 +775,10 @@ static bool Button_Press(int index) {
 static bool Key_Press(SDL_Keycode key) {
     if (reportOpen) {
         Report_Key(key);
+        return false;
+    }
+    if (findOpen) {
+        Seek_Key(key);
         return false;
     }
     if (Friends_Key(key)) {

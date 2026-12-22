@@ -312,7 +312,7 @@ static void Live_Identity(player_t* list, int n) {
     free(text);
 }
 
-enum { HUB_PROFILE, HUB_MATCHES, HUB_RANKING, HUB_SERVERS, HUB_MATCH, HUB_DEMOS, HUB_CLANS, HUB_CLAN, HUB_SEARCH, HUB_COMMANDS, HUB_NEWS, HUB_VIEWS };
+enum { HUB_PROFILE, HUB_MATCHES, HUB_RANKING, HUB_SERVERS, HUB_MATCH, HUB_DEMOS, HUB_CLANS, HUB_CLAN, HUB_COMMANDS, HUB_NEWS, HUB_VIEWS };
 enum { WHY_NONE, WHY_PLACEMENT, WHY_INACTIVE, WHY_BANNED };
 enum { HIT_NONE, HIT_MATCH, HIT_PLAYER, HIT_SERVER, HIT_SERVER_JOIN, HIT_DEMO_PLAY, HIT_DEMO_GET, HIT_LOCAL_PLAY, HIT_CLAN, HIT_SERVER_FAV, HIT_COMMAND, HIT_SORT };
 enum { SUB_SUMMARY, SUB_WEAPONS, SUB_MEDALS, SUB_FLAGS };
@@ -452,6 +452,11 @@ typedef struct {
 } hubFind_t;
 
 typedef struct {
+    int kind, index, head;
+    float y, h;
+} found_t;
+
+typedef struct {
     SDL_Thread* thread;
     SDL_AtomicInt state;
     char want[128], busy[128], have[128];
@@ -569,6 +574,9 @@ static int hubClansMode, hubClanMode;
 static void Find_Poll(void);
 static Uint64 findAt;
 static bool findTyping;
+static found_t seekHit[SEEK_ROWS + 1];
+static int foundCount;
+static void Seek_Pics(void);
 static bool hubOpen, hubFonts;
 static int hubTab, hubMode, hubSeason = HUB_SEASONS - 1, hubGamesMode, hubPage = 1, hubRankMode, hubRankPage = 1, hubSub, hubHitCount;
 static int hubDemoMode, hubDemoPage = 1;
@@ -1796,20 +1804,27 @@ static void Hub_Want(void) {
     if (!Club_On()) {
         return;
     }
-    if (hubTab == HUB_CLANS || hubTab == HUB_SEARCH) {
-        SDL_strlcpy(slotClans.want, hubTab == HUB_CLANS ? hubModeId[hubRankModes[hubClansMode]] : "ca", sizeof(slotClans.want));
+    if (hubTab == HUB_CLANS) {
+        SDL_strlcpy(slotClans.want, hubModeId[hubRankModes[hubClansMode]], sizeof(slotClans.want));
     }
     if (hubTab == HUB_CLANS && hubClanSlug[0]) {
         SDL_snprintf(slotClan.want, sizeof(slotClan.want), "%s|%s", hubClanSlug, hubModeId[hubClanModes[hubClanMode]]);
     }
-    if (hubTab == HUB_SEARCH) {
-        if (SDL_utf8strlen(findText) < FIND_MIN) {
-            findAsk[0] = '\0';
-        } else if (SDL_GetTicks() - findAt >= FIND_WAIT_MS) {
-            SDL_strlcpy(findAsk, findText, sizeof(findAsk));
-        }
-        SDL_strlcpy(slotFind.want, findAsk, sizeof(slotFind.want));
+}
+
+static void Find_Want(void) {
+    if (!findOpen || !Club_On()) {
+        return;
     }
+    if (!slotClans.want[0]) {
+        SDL_strlcpy(slotClans.want, "ca", sizeof(slotClans.want));
+    }
+    if (SDL_utf8strlen(findText) < FIND_MIN) {
+        findAsk[0] = '\0';
+    } else if (SDL_GetTicks() - findAt >= FIND_WAIT_MS) {
+        SDL_strlcpy(findAsk, findText, sizeof(findAsk));
+    }
+    SDL_strlcpy(slotFind.want, findAsk, sizeof(slotFind.want));
 }
 
 static void Hub_Poll(void) {
@@ -1819,6 +1834,7 @@ static void Hub_Poll(void) {
         Wake();
     }
     Hub_Want();
+    Find_Want();
     for (i = 0; i < (int)SDL_arraysize(hubSlots); i++) {
         Slot_Poll(hubSlots[i]);
     }
@@ -2856,6 +2872,7 @@ static void Pics_Poll(void) {
         Pic_Want("a:", meProfile.avatar);
     }
     Hub_Pics();
+    Seek_Pics();
     if (!picsJobCount) {
         return;
     }

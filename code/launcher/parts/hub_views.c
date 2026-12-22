@@ -288,12 +288,7 @@ static void Find_Box(float y, float w, const char* text, const char* hint) {
     if (!text[0]) {
         Draw_Text(FONT_HUB_BIO, tx, Text_Mid(FONT_HUB_BIO, mid), Col_Alpha(tone.ink2, 0.8f), Text_Width(FONT_HUB_BIO, hint, -1) > room ? T(TXT_SEARCH) : hint, -1);
     }
-    while (*text && Text_Width(FONT_HUB_BIO, text, -1) > room - 8.0f) {
-        text++;
-        while ((*text & 0xC0) == 0x80) {
-            text++;
-        }
-    }
+    text = Find_Tail(FONT_HUB_BIO, text, room - 8.0f);
     if (text[0]) {
         Draw_Text(FONT_HUB_BIO, tx, Text_Mid(FONT_HUB_BIO, mid), tone.ink, text, -1);
     }
@@ -2308,107 +2303,4 @@ static bool Find_Match(const char* text) {
 
     Server_Name(text, plain, sizeof(plain));
     return SDL_strcasestr(plain, findText) != NULL;
-}
-
-static float Find_Me(float y) {
-    float x = HUB_IN + HUB_PAD, w = HUB_CW - HUB_PAD * 2.0f, ty, mid, hot, nx;
-
-    ty = Hub_Card(y, HUB_PAD * 2.0f + 24.0f + 16.0f + RANK_ROW, T(TXT_SEARCH_YOU), NULL) + 16.0f;
-    mid = ty + RANK_ROW * 0.5f;
-    hot = Hub_Hit(HIT_PLAYER, 0, meProfile.steamId, x, ty, w, RANK_ROW);
-    Hub_RowBack(x, ty, w, RANK_ROW, hot);
-    nx = Hub_Badges(meProfile.raw, meProfile.avatar, meProfile.country, meProfile.clan, meProfile.flag, meProfile.clanTag, x + 8.0f, mid);
-    Draw_NameFit(FONT_HUB_RANKNAME, nx, mid, tone.ink, meProfile.raw, 0.0f, x + w - nx);
-    return y + HUB_PAD * 2.0f + 24.0f + 16.0f + RANK_ROW;
-}
-
-static float Hub_SearchView(float y) {
-    float x = HUB_IN + HUB_PAD, w = HUB_CW - HUB_PAD * 2.0f, ty, body, mid, hot, nx;
-    int clanPick[8], srvPick[8], clans = 0, srvs = 0, i;
-    bool players = SDL_utf8strlen(findText) >= FIND_MIN, have;
-    char line[160];
-
-    Find_Box(y - 4.0f, HUB_CW, findText, T(TXT_SEARCH_HINT));
-    y += FIND_H + 16.0f;
-    if (!findText[0]) {
-        return Find_Me(y);
-    }
-    for (i = 0; Slot_Ready(&slotClans) && hubClans.status == PRO_READY && i < hubClans.count && clans < 8; i++) {
-        if (Find_Match(hubClans.clans[i].name) || Find_Match(hubClans.clans[i].tag)) {
-            clanPick[clans++] = i;
-        }
-    }
-    for (i = 0; i < srvCount && srvs < 8; i++) {
-        if (Find_Match(srvList[i].s.name) || Find_Match(srvList[i].s.map)) {
-            srvPick[srvs++] = i;
-        }
-    }
-    have = players && Slot_Ready(&slotFind) && hubFind.status == PRO_READY;
-    if (players && !Slot_Ready(&slotFind) && !clans && !srvs) {
-        return Hub_Status(y, &slotFind, TXT_HUB_FAILED);
-    }
-    if (have && hubFind.count) {
-        body = 24.0f + 16.0f + (float)hubFind.count * RANK_ROW;
-        ty = Hub_Card(y, HUB_PAD * 2.0f + body, T(TXT_SEARCH_PLAYERS), NULL) + 16.0f;
-        for (i = 0; i < hubFind.count; i++) {
-            const hubFound_t* f = &hubFind.players[i];
-            float ry = ty + RANK_ROW * (float)i;
-
-            mid = ry + RANK_ROW * 0.5f;
-            if (!Hub_Visible(ry, RANK_ROW)) {
-                continue;
-            }
-            hot = Hub_Hit(HIT_PLAYER, i, f->steamId, x, ry, w, RANK_ROW);
-            Hub_RowBack(x, ry, w, RANK_ROW, hot);
-            nx = Hub_Badges(f->raw, f->avatar, "", false, "", "", x + 8.0f, mid);
-            Draw_NameFit(FONT_HUB_RANKNAME, nx, mid, tone.ink, f->raw, 0.0f, x + w - nx);
-        }
-        y += HUB_PAD * 2.0f + body + HUB_SECTION;
-    } else if (!players && (clans || srvs)) {
-        y = Hub_Note(y, T(TXT_SEARCH_SHORT)) + 16.0f;
-    }
-    if (clans) {
-        float col[6], width[6];
-
-        body = 24.0f + 16.0f + 28.0f + (float)clans * CLAN_ROW;
-        ty = Hub_Card(y, HUB_PAD * 2.0f + body, T(TXT_NAV_CLANS), NULL) + 16.0f;
-        Clan_Columns(x + 8.0f, w - 16.0f, col, width);
-        Clan_Head(ty, col, width);
-        for (i = 0; i < clans; i++) {
-            float ry = ty + 28.0f + CLAN_ROW * (float)i;
-
-            if (Hub_Visible(ry, CLAN_ROW)) {
-                Clan_Row(clanPick[i], x, ry, w, col, width);
-            }
-        }
-        y += HUB_PAD * 2.0f + body + HUB_SECTION;
-    }
-    if (srvs) {
-        body = 24.0f + 16.0f + (float)srvs * RANK_ROW;
-        ty = Hub_Card(y, HUB_PAD * 2.0f + body, T(TXT_HUB_SERVERS), NULL) + 16.0f;
-        for (i = 0; i < srvs; i++) {
-            const server_t* s = &srvList[srvPick[i]].s;
-            float ry = ty + RANK_ROW * (float)i, tw;
-
-            mid = ry + RANK_ROW * 0.5f;
-            if (!Hub_Visible(ry, RANK_ROW)) {
-                continue;
-            }
-            hot = Hub_Hit(HIT_SERVER, srvPick[i], s->addr, x, ry, w, RANK_ROW);
-            Map_Row(s->map, x, ry - 1.0f, w, RANK_ROW + 2.0f, hot);
-            SDL_snprintf(line, sizeof(line), "%s   %d/%d", s->map, s->players, s->max);
-            tw = Text_Width(FONT_HUB_RANKSTAT, line, -1);
-            Draw_Text(FONT_HUB_RANKSTAT, x + w - 8.0f - tw, Text_Mid(FONT_HUB_RANKSTAT, mid), tone.ink2, line, -1);
-            Draw_NameFit(FONT_HUB_RANKNAME, x + 8.0f, mid, tone.ink, Front_Short(s->name), 0.0f, w - tw - 32.0f);
-        }
-        y += HUB_PAD * 2.0f + body + HUB_SECTION;
-    }
-    if (!clans && !srvs && (!players || (have && !hubFind.count))) {
-        SDL_snprintf(line, sizeof(line), T(TXT_SEARCH_NONE), findText);
-        body = Hub_Empty(0.0f, 0.0f, w, line, false);
-        Hub_Card(y, HUB_PAD * 2.0f + body, NULL, NULL);
-        Hub_Empty(HUB_IN, y + 8.0f, HUB_CW, line, true);
-        y += HUB_PAD * 2.0f + body;
-    }
-    return y;
 }

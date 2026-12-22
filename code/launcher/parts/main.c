@@ -143,23 +143,31 @@ static void Shot_Download(void) {
 
 static void Shot_Clicks(void) {
     const char* list = SDL_getenv("LAUNCHER_CLIC");
-    float x, y;
+    float x = 0.0f, y = 0.0f;
 
-    while (list && SDL_sscanf(list, "%f,%f", &x, &y) == 2) {
-        int hit;
+    while (list && *list) {
+        int hit = -1;
+        char word[64];
 
         hubHeat = hubOpen ? 1.0f : 0.0f;
         moreHeat = moreOpen ? 1.0f : 0.0f;
         optsHeat = optsOpen ? 1.0f : 0.0f;
         langHeat = langOpen ? 1.0f : 0.0f;
+        findHeat = findOpen ? 1.0f : 0.0f;
         frPickHeat = frPick ? 1.0f : 0.0f;
         boxHeat = boxOpen ? 1.0f : 0.0f;
         Draw_Frame();
-        hit = Button_At(x, y);
-        Button_Press(hit);
+        if (SDL_sscanf(list, "t:%63[^;]", word) == 1) {
+            findOpen ? Find_Type(word) : (void)0;
+        } else if (SDL_sscanf(list, "k:%63[^;]", word) == 1) {
+            Key_Press(SDL_GetKeyFromName(word));
+        } else if (SDL_sscanf(list, "%f,%f", &x, &y) == 2) {
+            hit = Button_At(x, y);
+            Button_Press(hit);
+        }
         Friends_Poll();
-        SDL_Log("clic %.0f,%.0f: boton %d, hub %d, vista %d, mas %d, cuadro %d, ficha %d, amigos %d, ajustes %d, idiomas %d", x, y, hit, (int)hubOpen, (int)Hub_View(), (int)moreOpen,
-                (int)boxOpen, frPick ? (int)(frPick % 100) + 1 : 0, (int)frWide, (int)optsOpen, (int)langOpen);
+        SDL_Log("clic %.0f,%.0f: boton %d, hub %d, vista %d, mas %d, cuadro %d, ficha %d, amigos %d, ajustes %d, idiomas %d, buscar %d, elegido %d, lengueta %d", x, y, hit, (int)hubOpen, (int)Hub_View(), (int)moreOpen,
+                (int)boxOpen, frPick ? (int)(frPick % 100) + 1 : 0, (int)frWide, (int)optsOpen, (int)langOpen, (int)findOpen, findPick, findTab);
         list = SDL_strchr(list, ';');
         list = list ? list + 1 : NULL;
     }
@@ -184,10 +192,6 @@ static void Hub_Shot_Open(void) {
     }
     if (option && !SDL_strcmp(option, "clan") && id && id[0]) {
         SDL_strlcpy(hubClanSlug, id, sizeof(hubClanSlug));
-    }
-    if (option && !SDL_strcmp(option, "buscar") && id) {
-        SDL_strlcpy(findText, id, sizeof(findText));
-        findAt = 0;
     }
     if (option && !SDL_strcmp(option, "servidores") && id) {
         SDL_strlcpy(srvText, id, sizeof(srvText));
@@ -259,6 +263,14 @@ int main(int argc, char** argv) {
     optsOpen = option && option[0] == '4';
     langOpen = option && option[0] == '9';
     moreOpen = option && option[0] == 'm';
+    option = SDL_getenv("LAUNCHER_BUSCAR");
+    if (option) {
+        const char* tab = SDL_getenv("LAUNCHER_BUSCAR_TAB");
+
+        findOpen = true;
+        findTab = tab ? SDL_clamp(SDL_atoi(tab), 0, SEEK_TABS - 1) : SEEK_ALL;
+        SDL_strlcpy(findText, option, sizeof(findText));
+    }
     hubShotTab = option && (option[0] == '5' || option[0] == '6' || option[0] == '8') ? HUB_SERVERS : -1;
     hubShotY = option && option[0] == '6' ? 10000.0f : -1.0f;
     boxWant = option && (option[0] == '7' || option[0] == '8') ? 1 : 0;
@@ -269,7 +281,6 @@ int main(int argc, char** argv) {
                      : !SDL_strcmp(option, "servidores")                                 ? HUB_SERVERS
                      : !SDL_strncmp(option, "demos", 5)                                  ? HUB_DEMOS
                      : !SDL_strncmp(option, "clan", 4)                                   ? HUB_CLANS
-                     : !SDL_strcmp(option, "buscar")                                     ? HUB_SEARCH
                      : !SDL_strcmp(option, "comandos")                                   ? HUB_COMMANDS
                      : !SDL_strcmp(option, "novedades")                                  ? HUB_NEWS
                                                                                          : HUB_PROFILE;
@@ -790,9 +801,10 @@ int main(int argc, char** argv) {
 #endif
             optsHeat = optsOpen ? 1.0f : 0.0f;
             frPickHeat = frPick ? 1.0f : 0.0f;
-            frontDim = Front_HasMen() ? 1.0f : 0.0f;
             langHeat = langOpen ? 1.0f : 0.0f;
             moreHeat = moreOpen ? 1.0f : 0.0f;
+            findHeat = findOpen ? 1.0f : 0.0f;
+            frontDim = Front_HasMen() ? 1.0f : 0.0f;
             for (k = 0; k < shotCount; k++) {
                 shots[k].heat = 1.0f;
             }

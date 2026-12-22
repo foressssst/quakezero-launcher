@@ -437,7 +437,7 @@ static float Nav_Text(int* count) {
 static bool Me_SteamId(char* out, size_t size);
 
 static float topMe, topFind, topLeft;
-static bool topName, topLabel;
+static bool topName;
 
 static const char* Me_Name(void) {
     return Club_On() && meProfile.raw[0] ? meProfile.raw : frMeName;
@@ -449,26 +449,23 @@ static float Me_Width(void) {
     return TOP_FACE + 8.0f + (w > 0.0f ? w + 18.0f : 0.0f);
 }
 
-static float Find_Width(void) {
-    return topLabel ? SEARCH_ICON + Text_Width(FONT_SMALL, T(TXT_SEARCH), -1) + 40.0f : CTRL_W;
-}
-
 static void Top_Fit(void) {
     char id[24];
     bool shown = Nav_Shown(), me = shown && Me_SteamId(id, sizeof(id)), find = shown && Club_On();
     int n = 0, k;
-    float nav = shown ? Nav_Text(&n) : 0.0f;
+    float nav = shown ? Nav_Text(&n) : 0.0f, room;
 
-    for (k = 0; k < 3; k++) {
+    for (k = 0; k < 2; k++) {
         topName = k < 1;
-        topLabel = k < 2;
         topMe = me ? Me_Width() : 0.0f;
-        topFind = find ? Find_Width() : 0.0f;
-        topLeft = CTRL_R - CTRL_W * (shown ? 3.0f : 2.0f) - (me ? topMe + TOP_GAP : 0.0f) - (find ? topFind + 8.0f : 0.0f);
-        if (NAV_X + nav + 18.0f * (float)(n - 1) <= topLeft - 28.0f) {
+        topLeft = CTRL_R - CTRL_W * (shown ? 3.0f : 2.0f) - (me ? topMe + TOP_GAP : 0.0f);
+        room = topLeft - 36.0f - NAV_X - nav - 18.0f * (float)(n - 1);
+        if (room >= (find ? FIND_THIN : -8.0f)) {
             break;
         }
     }
+    topFind = find ? SDL_clamp(room, FIND_THIN, FIND_WIDE) : 0.0f;
+    topLeft -= find ? topFind + 8.0f : 0.0f;
 }
 
 static float Nav_Gap(void) {
@@ -1852,6 +1849,33 @@ static void Me_Face(const char* id, float x, float y) {
     }
 }
 
+static const char* Find_Tail(int font, const char* text, float room) {
+    while (*text && Text_Width(font, text, -1) > room) {
+        text++;
+        while ((*text & 0xC0) == 0x80) {
+            text++;
+        }
+    }
+    return text;
+}
+
+static void Draw_Find(void) {
+    float lit = findOpen ? 1.0f : heat[BTN_SEARCH], tx = topLeft + 24.0f + SEARCH_ICON;
+    const char* text = findOpen ? Find_Tail(FONT_SMALL, findText, topFind - 42.0f - SEARCH_ICON) : "";
+
+    Button_Set(BTN_SEARCH, topLeft, CTRL_Y, topFind, CTRL_H, topFind > 0.0f);
+    if (topFind <= 0.0f) {
+        return;
+    }
+    Draw_Round(topLeft, CTRL_Y, topFind, CTRL_H, PILL, Col_Alpha(COL_WHITE, 0.09f + 0.09f * lit));
+    Draw_RoundLine(topLeft, CTRL_Y, topFind, CTRL_H, PILL, Col_Alpha(COL_WHITE, 0.14f + 0.46f * findHeat));
+    Draw_Icon(&iconSearch, topLeft + 15.0f, TOP_MID - SEARCH_ICON * 0.5f, SEARCH_ICON, COL_WHITE);
+    Draw_Text(FONT_SMALL, tx, Text_Mid(FONT_SMALL, TOP_MID), text[0] ? COL_WHITE : findOpen ? COL_W70 : COL_W85, text[0] ? text : T(TXT_SEARCH), -1);
+    if (findOpen && findTyping && (SDL_GetTicks() / 530) % 2 == 0) {
+        Draw_Rect(tx + (text[0] ? Text_Width(FONT_SMALL, text, -1) + 2.0f : -4.0f), TOP_MID - 9.0f, 1.5f, 18.0f, COL_WHITE);
+    }
+}
+
 static void Draw_Me(void) {
     char id[24];
 
@@ -1867,18 +1891,7 @@ static void Draw_Me(void) {
     } else {
         Button_Set(BTN_ME, 0.0f, 0.0f, 0.0f, 0.0f, false);
     }
-    if (topFind > 0.0f) {
-        float lit = hubOpen && hubTab == HUB_SEARCH ? 1.0f : heat[BTN_SEARCH];
-
-        Button_Set(BTN_SEARCH, topLeft, CTRL_Y, topFind, CTRL_H, true);
-        Draw_Round(topLeft, CTRL_Y, topFind, CTRL_H, PILL, Col_Alpha(COL_WHITE, 0.09f + 0.09f * lit));
-        Draw_Icon(&iconSearch, topLeft + (topLabel ? 14.0f : (CTRL_W - SEARCH_ICON) * 0.5f), TOP_MID - SEARCH_ICON * 0.5f, SEARCH_ICON, COL_WHITE);
-        if (topLabel) {
-            Draw_Text(FONT_SMALL, topLeft + 22.0f + SEARCH_ICON, Text_Mid(FONT_SMALL, TOP_MID), Col_Mix(COL_W85, COL_WHITE, lit), T(TXT_SEARCH), -1);
-        }
-    } else {
-        Button_Set(BTN_SEARCH, 0.0f, 0.0f, 0.0f, 0.0f, false);
-    }
+    Draw_Find();
 }
 
 static float hubClipTop, hubClipBottom = UI_H, hubMouseX = -1.0f, hubMouseY = -1.0f;

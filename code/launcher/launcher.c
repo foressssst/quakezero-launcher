@@ -250,6 +250,18 @@
 #define CLAN_ROW 32.0f
 #define ROSTER_ROW 40.0f
 #define FIND_MIN 2
+#define FIND_WIDE 210.0f
+#define FIND_THIN 130.0f
+#define SEEK_W 700.0f
+#define SEEK_H 476.0f
+#define SEEK_PAD 12.0f
+#define SEEK_TOP 54.0f
+#define SEEK_ROOM (SEEK_H - SEEK_TOP - SEEK_PAD)
+#define SEEK_LIST 372.0f
+#define SEEK_HEAD 30.0f
+#define SEEK_ROW 36.0f
+#define SEEK_BEST 54.0f
+#define SEEK_ROWS 11
 #define FIND_WAIT_MS 300
 #define HUB_CHART_PTS 1100
 #define TRACK_HEAD 1.6f
@@ -448,6 +460,9 @@ enum { INK_PLAIN, INK_BOLD, INK_CODE };
 enum { VULKAN_PROBING, VULKAN_USABLE, VULKAN_MISSING };
 #define VULKAN_CHECK "--vulkan-check"
 enum { LANG_ES, LANG_EN, LANG_PT, LANG_RU, LANG_DE, LANG_ZH, LANG_JA, LANG_COUNT };
+enum { SEEK_ALL, SEEK_PLAYERS, SEEK_CLANS, SEEK_SERVERS, SEEK_TABS };
+enum { FOUND_PLAYER, FOUND_CLAN, FOUND_SERVER, FOUND_ME };
+enum { GO_OPEN, GO_FIRST, GO_SECOND };
 enum { FRA_JOIN, FRA_SEE, FRA_INVITE, FRA_CLUB, FRA_STEAM, FRA_CHAT, FRA_COUNT };
 enum {
     BTN_PLAY,
@@ -520,6 +535,11 @@ enum {
     BTN_FR_ROW_0 = BTN_FR_JOIN_0 + FR_ROWS,
     BTN_FR_INV_0 = BTN_FR_ROW_0 + FR_ROWS,
     BTN_FR_PANEL = BTN_FR_INV_0 + FR_ROWS,
+    BTN_FIND_TAB_0,
+    BTN_FIND_PEEK_0 = BTN_FIND_TAB_0 + SEEK_TABS,
+    BTN_FIND_ROW_0 = BTN_FIND_PEEK_0 + SEEK_ROWS + 1,
+    BTN_FIND_ACT_0 = BTN_FIND_ROW_0 + SEEK_ROWS + 1,
+    BTN_FIND_SHEET = BTN_FIND_ACT_0 + 2,
     BTN_REPORT_TEXT,
     BTN_REPORT_NAME,
     BTN_REPORT_ATTACH,
@@ -759,7 +779,9 @@ static bool qlNameOn;
 static bool optsOpen, betaChannel, startMinimized, startupOn, autoTried, prefStartup, prefBeta, prefShortcut, prefDemos, demosOn, checkPending, trayOnGame;
 static bool autoUpdateOn = true;
 static float optsHeat;
-static bool moreOpen;
+static bool moreOpen, findOpen;
+static float findHeat;
+static int findTab, findPick;
 static float moreHeat, moreX;
 static char connectTo[64], demoTo[128], joinNow[64];
 static char srvText[64];
@@ -1041,6 +1063,7 @@ static unsigned Rd32(const unsigned char* p) {
 #include "parts/matches.c"
 #include "parts/hub.c"
 #include "parts/friends.c"
+#include "parts/search.c"
 #include "parts/report.c"
 #include "parts/frame.c"
 #include "parts/main.c"

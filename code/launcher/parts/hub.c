@@ -1,5 +1,5 @@
 static void Hub_Head(int v, float shown) {
-    static const int names[HUB_VIEWS] = {TXT_HUB_PROFILE, TXT_HUB_GAMES_OF, TXT_HUB_RANKING, TXT_HUB_SERVERS, TXT_HUB_MATCHES, TXT_DEMOS, TXT_NAV_CLANS, TXT_NAV_CLANS, TXT_SEARCH, TXT_CMD_TITLE, TXT_WHATS_NEW};
+    static const int names[HUB_VIEWS] = {TXT_HUB_PROFILE, TXT_HUB_GAMES_OF, TXT_HUB_RANKING, TXT_HUB_SERVERS, TXT_HUB_MATCHES, TXT_DEMOS, TXT_NAV_CLANS, TXT_NAV_CLANS, TXT_CMD_TITLE, TXT_WHATS_NEW};
     float x = HUB_IN, mid = HUB_Y + HEAD_H * 0.5f, w = 36.0f, room = HUB_CW - w - 24.0f, tw, base = slideFade, bx = HUB_X + HUB_W - 14.0f - w, hot;
     bool who = Slot_Ready(&slotPlayer) && hubPlayer.status == PRO_READY;
     const char* owner = v == HUB_DEMOS ? Demo_Owner() : NULL;
@@ -99,9 +99,6 @@ static void Hub_Draw(void) {
             break;
         case HUB_CLAN:
             content = Hub_ClanView(y) - y;
-            break;
-        case HUB_SEARCH:
-            content = Hub_SearchView(y) - y;
             break;
         case HUB_COMMANDS:
             content = Hub_CommandsView(y) - y;
@@ -204,8 +201,8 @@ static void Hub_Pics(void) {
             Pic_Want("i:", hubMedalIcon[i]);
         }
     }
-    if ((Hub_View() == HUB_CLANS || Hub_View() == HUB_SEARCH) && Slot_Ready(&slotClans) && hubClans.status == PRO_READY) {
-        int start = Hub_View() == HUB_CLANS ? SDL_max(0, (int)((hubView[HUB_CLANS] - 200.0f) / CLAN_ROW)) : 0;
+    if (Hub_View() == HUB_CLANS && Slot_Ready(&slotClans) && hubClans.status == PRO_READY) {
+        int start = SDL_max(0, (int)((hubView[HUB_CLANS] - 200.0f) / CLAN_ROW));
 
         Pic_Want("c:", CLAN_DEFAULT_URL);
         for (i = 0; i < 8; i++) {
@@ -242,14 +239,6 @@ static void Hub_Pics(void) {
             for (j = 0; j < hubClan.games[i].faces; j++) {
                 Pic_Want("a:", Clan_Avatar(hubClan.games[i].steamIds[j]));
             }
-        }
-    }
-    if (Hub_View() == HUB_SEARCH) {
-        Pic_Want("a:", meProfile.avatar);
-        Pic_Want("f:", meProfile.country);
-        Pic_Want("c:", meProfile.clan ? (meProfile.flag[0] ? meProfile.flag : CLAN_DEFAULT) : "");
-        for (i = 0; Slot_Ready(&slotFind) && hubFind.status == PRO_READY && i < hubFind.count; i++) {
-            Pic_Want("a:", hubFind.players[i].avatar);
         }
     }
 }
@@ -545,18 +534,16 @@ static bool Hub_Press(int index) {
 }
 
 static char* Find_Buffer(void) {
-    int v = Hub_View();
-
-    return v == HUB_SERVERS ? srvText : v == HUB_COMMANDS ? cmdText : findText;
+    return findOpen ? findText : Hub_View() == HUB_SERVERS ? srvText : cmdText;
 }
 
 static void Find_Changed(void) {
-    if (Hub_View() == HUB_SERVERS || Hub_View() == HUB_COMMANDS) {
+    if (findOpen) {
+        findAt = SDL_GetTicks();
+        findPick = 0;
+    } else {
         hubGoal[Hub_View()] = 0.0f;
-        return;
     }
-    findAt = SDL_GetTicks();
-    hubGoal[HUB_SEARCH] = 0.0f;
 }
 
 static void Find_Type(const char* text) {
@@ -607,10 +594,6 @@ static bool Find_Key(SDL_Keycode key) {
         }
         return true;
     }
-    if ((key == SDLK_RETURN || key == SDLK_KP_ENTER) && hubHitCount > 0 && buf == findText) {
-        Hub_Press(BTN_HUB_ROW_0);
-        return true;
-    }
     if (key == SDLK_ESCAPE && buf[0]) {
         buf[0] = '\0';
         if (buf == findText) {
@@ -623,7 +606,8 @@ static bool Find_Key(SDL_Keycode key) {
 }
 
 static void Find_Poll(void) {
-    bool want = hubOpen && ((hubTab == HUB_SEARCH && Club_On()) || Hub_View() == HUB_SERVERS || Hub_View() == HUB_COMMANDS) && !boxOpen && !Menus_Open() && !reportOpen;
+    bool view = hubOpen && (Hub_View() == HUB_SERVERS || Hub_View() == HUB_COMMANDS) && !Menus_Open();
+    bool want = (findOpen || view) && !boxOpen && !reportOpen;
 
     if (want != findTyping) {
         findTyping = want;
@@ -638,7 +622,7 @@ static void Find_Poll(void) {
 static void Hub_Key(SDL_Keycode key) {
     int v = Hub_View();
 
-    if ((v == HUB_SEARCH || v == HUB_SERVERS || v == HUB_COMMANDS) && findTyping && Find_Key(key)) {
+    if ((v == HUB_SERVERS || v == HUB_COMMANDS) && findTyping && Find_Key(key)) {
         return;
     }
     if (key == SDLK_ESCAPE) {
