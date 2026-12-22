@@ -143,6 +143,8 @@
 #define MENU_PAD 6.0f
 #define NOTES_LINE 24.0f
 #define CHECK_ICON 16.0f
+#define SORT_ICON 10.0f
+#define SORT_NAME 15
 #define CLOSE_ICON 12.0f
 #ifdef _WIN32
 #define OPTS_ROWS 12
@@ -626,7 +628,7 @@ extern const unsigned char launcherFlags[];
 
 static SDL_Window* window;
 static SDL_Renderer* renderer;
-static image_t hero, heroSoft, shade, logo, iconMore, iconCheck, iconSlash, iconGear, iconSteam, iconDiscord, iconPlay, iconSeal, iconSearch;
+static image_t hero, heroSoft, shade, logo, iconMore, iconCheck, iconSlash, iconGear, iconSteam, iconDiscord, iconPlay, iconSeal, iconSearch, iconSort;
 static float artX, artY, artMidX, artMidY, artGoalX, artGoalY;
 static float uiScale = 1.0f;
 static const float artBox[4] = {-12.0f, -26.0f, UI_W + 24.0f, UI_H + 24.0f};
@@ -763,7 +765,14 @@ static bool srvNoEmpty, srvNoFull, favSteamDone;
 #define SRV_FAV_TAB (SRV_MODES + 2)
 static char favAddr[FAV_MAX][48];
 static int favCount;
-static int srvPing, srvSort;
+static int srvPing;
+enum { SORT_SERVERS, SORT_LOCAL, SORT_CLANS, SORT_ROSTER, SORT_SUMMARY, SORT_WEAPONS, SORT_FLAGS, SORT_LISTS };
+typedef struct {
+    int col;
+    bool flip;
+} sortBy_t;
+static const sortBy_t sortStart[SORT_LISTS] = {{0, false}, {1, false}, {0, false}, {0, false}, {0, false}, {-1, false}, {-1, false}};
+static sortBy_t sortBy[SORT_LISTS] = {{0, false}, {1, false}, {0, false}, {0, false}, {0, false}, {-1, false}, {-1, false}};
 static Sint64 crashSeen, crashAt;
 static bool reportOpen;
 static Uint64 setupArmed;
@@ -824,6 +833,7 @@ typedef struct {
     bool club;
 } listed_t;
 static listed_t srvList[STEAMW_MAX];
+static int srvView[STEAMW_MAX];
 static int srvCount, sidePick[SIDE_ROWS], sideCount, srvShown[48], srvShownCount;
 static Uint64 srvAt;
 static int serverCount, serversNextCount, serversTotal;
@@ -970,6 +980,7 @@ static unsigned Rd32(const unsigned char* p) {
 #include "parts/data.c"
 #include "parts/app.c"
 #include "parts/home.c"
+#include "parts/sort.c"
 #include "parts/hub_views.c"
 #include "parts/servers.c"
 #include "parts/matches.c"

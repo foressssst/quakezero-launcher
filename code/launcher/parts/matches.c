@@ -1,11 +1,60 @@
-static int Match_Team(const hubMatch_t* mt, int team, int* list) {
+static int Match_List(int kind) {
+    return kind == SUB_SUMMARY ? SORT_SUMMARY : kind == SUB_WEAPONS ? SORT_WEAPONS : kind == SUB_FLAGS ? SORT_FLAGS : -1;
+}
+
+static float Match_Key(const hubMatch_t* mt, const hubMan_t* man, int kind, int col) {
+    if (kind == SUB_WEAPONS) {
+        const hubWeapon_t* wp = col < 5 ? &man->weapons[hubMatchWeapons[col]] : NULL;
+
+        return wp ? (wp->used ? wp->acc : -1.0f) : (float)man->damage;
+    }
+    if (kind == SUB_FLAGS) {
+        return (float)man->flags[SDL_clamp(col, 0, 4)];
+    }
+    switch (col) {
+        case 1:
+            return man->havePerf ? man->perf : -1.0e9f;
+        case 2:
+            return (float)man->kills;
+        case 3:
+            return (float)man->deaths;
+        case 4:
+            return (float)man->damage;
+        case 5:
+            return (float)man->aim;
+        case 6:
+            return (float)man->elo;
+        case 7:
+            return mt->counts ? (float)man->eloChange : -1.0e9f;
+        default:
+            return (float)man->score;
+    }
+}
+
+static bool Match_Before(const hubMatch_t* mt, const hubMan_t* a, const hubMan_t* b, int kind) {
+    int list = Match_List(kind), col = list >= 0 ? sortBy[list].col : -1, d;
+
+    if (col == SORT_NAME) {
+        d = Name_Order(a->raw, b->raw);
+    } else if (col >= 0) {
+        d = Sort_Floats(Match_Key(mt, b, kind, col), Match_Key(mt, a, kind, col));
+    } else {
+        d = 0;
+    }
+    if (d && list >= 0) {
+        return d * Sort_Sign(list) < 0;
+    }
+    return a->score > b->score;
+}
+
+static int Match_Team(const hubMatch_t* mt, int team, int* list, int kind) {
     int i, n = 0;
 
     for (i = 0; i < mt->count; i++) {
         if (!mt->teams || mt->men[i].team == team) {
             int k = n++;
 
-            while (k > 0 && mt->men[list[k - 1]].score < mt->men[i].score) {
+            while (k > 0 && Match_Before(mt, &mt->men[i], &mt->men[list[k - 1]], kind)) {
                 list[k] = list[k - 1];
                 k--;
             }
@@ -17,7 +66,7 @@ static int Match_Team(const hubMatch_t* mt, int team, int* list) {
 
 static float Match_Table(float y, int team, const int* labels, int columns, const float* widths, int kind) {
     const hubMatch_t* mt = &hubMatch;
-    int list[HUB_MEN], n = Match_Team(mt, team, list), i, k;
+    int list[HUB_MEN], n = Match_Team(mt, team, list, kind), i, k, by = Match_List(kind);
     float x = HUB_IN + HUB_PAD, w = HUB_CW - HUB_PAD * 2.0f, col[12], fixed = 0.0f, nameW, ty, rowH = kind == SUB_WEAPONS ? 52.0f : 44.0f;
     char line[64];
     const char* title = NULL;
@@ -43,9 +92,9 @@ static float Match_Table(float y, int team, const int* labels, int columns, cons
         ty += 16.0f;
         Draw_Rect(HUB_IN + HUB_PAD + Caps_Width(FONT_HUB_SECTION, title, 0.8f) + 10.0f, y + HUB_PAD + 7.0f, 10.0f, 10.0f, team == 1 ? COL_RED : COL_BLUE);
     }
-    Draw_Caps(FONT_HUB_MONO, x + 8.0f, ty + 10.0f, tone.ink2, T(TXT_HUB_COL_PLAYER), 1.6f);
+    Sort_Head(by, SORT_NAME, x + 8.0f, 0.0f, ty, 0, T(TXT_HUB_COL_PLAYER));
     for (i = 0; i < columns; i++) {
-        Hub_CapsCenter(FONT_HUB_MONO, col[i + 1] + widths[i] * 0.5f, ty + 10.0f, tone.ink2, T(labels[i]), 1.6f);
+        Sort_Head(by, i, col[i + 1], widths[i], ty, 1, T(labels[i]));
     }
     for (k = 0; k < n; k++) {
         const hubMan_t* man = &mt->men[list[k]];
@@ -127,7 +176,7 @@ static float Match_Table(float y, int team, const int* labels, int columns, cons
 
 static float Match_Medals(float y, int team) {
     const hubMatch_t* mt = &hubMatch;
-    int list[HUB_MEN], n = Match_Team(mt, team, list), i, k;
+    int list[HUB_MEN], n = Match_Team(mt, team, list, SUB_MEDALS), i, k;
     float x = HUB_IN + HUB_PAD, w = HUB_CW - HUB_PAD * 2.0f, nameW = 280.0f, h = 0.0f, ty;
     float rows[HUB_MEN];
     const char* title = mt->teams ? T(team == 1 ? TXT_HUB_RED : TXT_HUB_BLUE) : NULL;
@@ -501,7 +550,7 @@ static float Hub_MatchView(float y) {
         bw = SDL_min(HUB_CW * 0.5f - 80.0f, 320.0f);
         Draw_NameFit(FONT_HUB_SEASON, cx - 40.0f - SDL_min(bw, Text_Width(FONT_HUB_SEASON, clean, -1)), cy - 42.0f, COL_WHITE, mt->men[0].raw, 1.04f, bw);
         Draw_NameFit(FONT_HUB_SEASON, cx + 40.0f, cy - 42.0f, COL_WHITE, mt->men[1].raw, 1.04f, bw);
-    } else if (Match_Team(mt, 0, list) > 0) {
+    } else if (Match_Team(mt, 0, list, SUB_MEDALS) > 0) {
         char clean[96];
 
         Server_Name(mt->men[list[0]].raw, clean, sizeof(clean));

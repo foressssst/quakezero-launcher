@@ -338,6 +338,26 @@ static void Hub_Close(void) {
     hubOpen = false;
 }
 
+static void Sort_Click(int list, int col) {
+    sortBy_t* s = &sortBy[list];
+
+    if (list < 0 || list >= SORT_LISTS) {
+        return;
+    }
+    if (s->col == col) {
+        s->flip = !s->flip;
+    } else {
+        s->col = col;
+        s->flip = false;
+    }
+    if (list == SORT_SERVERS) {
+        srvAt = 0;
+    } else if (list == SORT_LOCAL) {
+        localAt = 0;
+    }
+    Settings_Save();
+}
+
 static bool Hub_Press(int index) {
     int v = Hub_View(), k;
 
@@ -378,9 +398,7 @@ static bool Hub_Press(int index) {
         return true;
     }
     if (index >= BTN_SRV_SORT_0 && index <= BTN_SRV_SORT_LAST && v == HUB_SERVERS) {
-        srvSort = index - BTN_SRV_SORT_0;
-        srvAt = 0;
-        Settings_Save();
+        Sort_Click(SORT_SERVERS, index - BTN_SRV_SORT_0);
         return true;
     }
     if (index == BTN_HUB_SUB_0 + 3 && v == HUB_SERVERS) {
@@ -437,6 +455,8 @@ static bool Hub_Press(int index) {
             SDL_strlcpy(hubClanSlug, hubClans.clans[hit->index].slug, sizeof(hubClanSlug));
             hubGoal[HUB_CLAN] = hubView[HUB_CLAN] = 0.0f;
             hubTab = HUB_CLANS;
+        } else if (hit->kind == HIT_SORT) {
+            Sort_Click(hit->index / 16, hit->index % 16);
         } else if (hit->kind == HIT_SERVER_FAV) {
             Fav_Toggle(hit->id);
         } else if (hit->kind == HIT_COMMAND) {

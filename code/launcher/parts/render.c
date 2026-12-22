@@ -954,6 +954,7 @@ static void Icons_Load(void) {
     Icon_Lines(&iconCheck, CHECK_ICON, check, 3, 0.09f);
     Icon_Lines(&iconSlash, CLOSE_ICON, slash, 2, 0.05f);
     Icon_Lines(&iconPlay, CHECK_ICON, play, 4, 0.065f);
+    Icon_Lines(&iconSort, SORT_ICON, more, 3, 0.11f);
     Icon_Gear(&iconGear, GEAR_ICON);
     Icon_Search(&iconSearch, SEARCH_ICON);
 }

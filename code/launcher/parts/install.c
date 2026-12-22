@@ -116,6 +116,35 @@ static bool Game_Version(const char* root, char* out, size_t size) {
     return false;
 }
 
+static const char* const sortNames[SORT_LISTS] = {"servers", "demos", "clans", "roster", "match", "weapons", "flags"};
+
+static void Sort_Load(const char* text) {
+    char key[32], word[16];
+    int i;
+
+    for (i = 1; i < SORT_LISTS; i++) {
+        SDL_snprintf(key, sizeof(key), "sort_%s", sortNames[i]);
+        Cfg_Word(text, key, word, sizeof(word));
+        if (word[0]) {
+            sortBy[i].col = SDL_clamp(SDL_atoi(word), -1, SORT_NAME);
+            sortBy[i].flip = SDL_strchr(word, 'r') != NULL;
+        }
+    }
+    Cfg_Word(text, "sort_servers", word, sizeof(word));
+    sortBy[SORT_SERVERS].flip = SDL_strchr(word, 'r') != NULL;
+}
+
+static void Sort_Save(char* text, size_t size) {
+    int i;
+
+    for (i = 0; i < SORT_LISTS; i++) {
+        if (sortBy[i].col != sortStart[i].col || sortBy[i].flip) {
+            SDL_snprintf(text + SDL_strlen(text), size - SDL_strlen(text), "sort_%s = \"%d%s\"\n", sortNames[i], sortBy[i].col,
+                         sortBy[i].flip ? "r" : "");
+        }
+    }
+}
+
 static void Settings_Write(const char* root);
 static void Fav_Parse(const char* list);
 
@@ -180,7 +209,8 @@ static void Settings_Load(void) {
     Cfg_Word(text, "crash_seen", number, sizeof(number));
     crashSeen = SDL_strtoll(number, NULL, 10);
     Cfg_Word(text, "server_sort", word, sizeof(word));
-    srvSort = !SDL_strcmp(word, "players") ? 1 : !SDL_strcmp(word, "mode") ? 2 : !SDL_strcmp(word, "name") ? 3 : 0;
+    sortBy[SORT_SERVERS].col = !SDL_strcmp(word, "players") ? 1 : !SDL_strcmp(word, "mode") ? 2 : !SDL_strcmp(word, "name") ? 3 : 0;
+    Sort_Load(text);
     Cfg_Word(text, "max_ping", word, sizeof(word));
     for (srvPing = (int)SDL_arraysize(srvPings) - 1; srvPing > 0 && srvPings[srvPing] != SDL_atoi(word); srvPing--) {
     }
@@ -197,7 +227,7 @@ static void Settings_Load(void) {
 }
 
 static void Settings_Write(const char* root) {
-    char path[1200], text[384 + FAV_MAX * 48];
+    char path[1200], text[768 + FAV_MAX * 48];
     int i;
 
     SDL_snprintf(text, sizeof(text), "version = \"%s\"\nby = \"" PRODUCT_VERSION "\"\nchannel = \"%s\"\n", installedVersion,
@@ -220,9 +250,11 @@ static void Settings_Write(const char* root) {
     if (srvPing) {
         SDL_snprintf(text + strlen(text), sizeof(text) - strlen(text), "max_ping = %d\n", srvPings[srvPing]);
     }
-    if (srvSort) {
-        SDL_snprintf(text + strlen(text), sizeof(text) - strlen(text), "server_sort = \"%s\"\n", srvSort == 1 ? "players" : srvSort == 2 ? "mode" : "name");
+    if (sortBy[SORT_SERVERS].col) {
+        SDL_snprintf(text + strlen(text), sizeof(text) - strlen(text), "server_sort = \"%s\"\n",
+                     sortBy[SORT_SERVERS].col == 1 ? "players" : sortBy[SORT_SERVERS].col == 2 ? "mode" : "name");
     }
+    Sort_Save(text, sizeof(text));
     if (favSteamDone) {
         SDL_strlcat(text, "favorites_steam = 1\n", sizeof(text));
     }

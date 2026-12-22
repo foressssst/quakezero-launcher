@@ -404,6 +404,11 @@ int main(int argc, char** argv) {
     Art_Blur();
     Image_Vignette();
     Settings_Load();
+#ifdef LAUNCHER_SHOT
+    if (SDL_getenv("LAUNCHER_SORT")) {
+        Sort_Load(SDL_getenv("LAUNCHER_SORT"));
+    }
+#endif
     Crash_Check();
     if (gameFound && !install.active) {
         Links_Rename(movedNow);

@@ -506,22 +506,26 @@ static int Srv_Club(const char* addr) {
     return -1;
 }
 
-static int SDLCALL Srv_Order(const void* a, const void* b) {
-    const listed_t* x = (const listed_t*)a;
-    const listed_t* y = (const listed_t*)b;
-    int px = x->ping < 0 ? SDL_MAX_SINT32 : x->ping, py = y->ping < 0 ? SDL_MAX_SINT32 : y->ping, d;
+static int Srv_Compare(const listed_t* x, const listed_t* y, bool flip) {
+    int px = x->ping < 0 ? SDL_MAX_SINT32 : x->ping, py = y->ping < 0 ? SDL_MAX_SINT32 : y->ping, d = 0, by = sortBy[SORT_SERVERS].col;
 
-    if (srvSort == 1 && x->s.players != y->s.players) {
-        return y->s.players - x->s.players;
+    if (by == 0 && (x->ping < 0) != (y->ping < 0)) {
+        return x->ping < 0 ? 1 : -1;
     }
-    if (srvSort == 2 && (!x->s.mode[0] || !y->s.mode[0]) && x->s.mode[0] != y->s.mode[0]) {
+    if (by == 2 && (!x->s.mode[0] || !y->s.mode[0]) && x->s.mode[0] != y->s.mode[0]) {
         return x->s.mode[0] ? -1 : 1;
     }
-    if (srvSort == 2 && (d = SDL_strcasecmp(x->s.mode, y->s.mode)) != 0) {
-        return d;
+    if (by == 0) {
+        d = px < py ? -1 : px > py ? 1 : 0;
+    } else if (by == 1) {
+        d = y->s.players - x->s.players;
+    } else if (by == 2) {
+        d = SDL_strcasecmp(x->s.mode, y->s.mode);
+    } else if (by == 3) {
+        d = SDL_strcasecmp(x->s.name, y->s.name);
     }
-    if (srvSort == 3 && (d = SDL_strcasecmp(x->s.name, y->s.name)) != 0) {
-        return d;
+    if (d) {
+        return flip ? -d : d;
     }
     if (px != py) {
         return px < py ? -1 : 1;
@@ -530,6 +534,16 @@ static int SDLCALL Srv_Order(const void* a, const void* b) {
         return y->s.players - x->s.players;
     }
     return SDL_strcmp(x->s.name, y->s.name);
+}
+
+static int SDLCALL Srv_Order(const void* a, const void* b) {
+    return Srv_Compare((const listed_t*)a, (const listed_t*)b, false);
+}
+
+static int SDLCALL Srv_Flipped(const void* a, const void* b) {
+    int x = *(const int*)a, y = *(const int*)b, d = Srv_Compare(&srvList[x], &srvList[y], true);
+
+    return d ? d : x - y;
 }
 
 static void Srv_Build(void) {
@@ -610,6 +624,12 @@ static void Srv_Build(void) {
         srvCount++;
     }
     SDL_qsort(srvList, (size_t)srvCount, sizeof(srvList[0]), Srv_Order);
+    for (i = 0; i < srvCount; i++) {
+        srvView[i] = i;
+    }
+    if (sortBy[SORT_SERVERS].flip) {
+        SDL_qsort(srvView, (size_t)srvCount, sizeof(srvView[0]), Srv_Flipped);
+    }
 }
 
 static bool Shot_World(void) {
@@ -928,13 +948,17 @@ static void Srv_People(float right, float mid, const server_t* s) {
 
 static void Srv_Head(int sort, float x, float ty, const char* text) {
     int index = BTN_SRV_SORT_0 + sort;
-    float w = Caps_Width(FONT_HUB_MONO, text, 1.6f);
+    bool on = sortBy[SORT_SERVERS].col == sort, right = sort == 1;
+    float w = Caps_Width(FONT_HUB_MONO, text, 1.6f), ax = right ? x - SORT_ICON - 6.0f : x + w + 6.0f, hot = heat[index];
+    Uint32 ink = on ? COL_WHITE : Col_Mix(tone.ink2, tone.ink, hot * 0.7f);
 
-    Draw_Caps(FONT_HUB_MONO, x, ty + 10.0f, srvSort == sort ? COL_WHITE : Col_Mix(tone.ink2, tone.ink, heat[index] * 0.7f), text, 1.6f);
-    if (srvSort == sort) {
-        Draw_Rect(x, ty + 21.0f, w, 2.0f, COL_WHITE);
+    Draw_Caps(FONT_HUB_MONO, x, ty + 10.0f, ink, text, 1.6f);
+    if (on) {
+        Sort_Mark(ax, ty + 10.0f, Sort_Rises(SORT_SERVERS, sort) != sortBy[SORT_SERVERS].flip, ink);
+    } else if (hot > 0.0f) {
+        Sort_Mark(ax, ty + 10.0f, Sort_Rises(SORT_SERVERS, sort), Col_Alpha(tone.ink2, hot * 0.8f));
     }
-    Hub_Set(index, x - 6.0f, ty + 2.0f, w + 12.0f, 26.0f);
+    Hub_Set(index, SDL_min(x, ax) - 6.0f, ty + 2.0f, w + SORT_ICON + 18.0f, 26.0f);
 }
 
 static bool Srv_NeedVersion(char* out, size_t size) {
@@ -1011,7 +1035,7 @@ static float Hub_ServersView(float y) {
         Srv_Head(0, ping, ty, T(TXT_COL_PING));
         Srv_Head(1, end - Caps_Width(FONT_HUB_MONO, T(TXT_COL_PLAYERS), 1.6f), ty, T(TXT_COL_PLAYERS));
         for (i = 0; i < srvCount; i++) {
-            const listed_t* l = &srvList[i];
+            const listed_t* l = &srvList[srvView[i]];
             const server_t* s = &l->s;
             char head[sizeof(s->name)];
             const char *fit, *rest;
@@ -1027,7 +1051,7 @@ static float Hub_ServersView(float y) {
                 continue;
             }
             if (srvShownCount < (int)SDL_arraysize(srvShown)) {
-                srvShown[srvShownCount++] = i;
+                srvShown[srvShownCount++] = srvView[i];
             }
             hot = Hub_Hit(HIT_SERVER, i, s->addr, x, ry, bx - 7.0f - x, SRV_ROW);
             hot = SDL_max(hot, Hub_Hit(HIT_SERVER, i, s->addr, bx + bw + 7.0f, ry, x + w - bx - bw - 7.0f - 22.0f, SRV_ROW));

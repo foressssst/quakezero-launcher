@@ -1386,10 +1386,22 @@ static SDL_EnumerationResult SDLCALL Local_Each(void* data, const char* dir, con
     return SDL_ENUM_CONTINUE;
 }
 
-static int SDLCALL Local_Newer(const void* a, const void* b) {
-    SDL_Time ta = ((const localDemo_t*)a)->when, tb = ((const localDemo_t*)b)->when;
+static int SDLCALL Local_Order(const void* a, const void* b) {
+    const localDemo_t* x = (const localDemo_t*)a;
+    const localDemo_t* y = (const localDemo_t*)b;
+    int by = sortBy[SORT_LOCAL].col, d = 0;
 
-    return ta < tb ? 1 : ta > tb ? -1 : 0;
+    if (by == 0) {
+        d = SDL_strcasecmp(x->map[0] ? x->map : x->title, y->map[0] ? y->map : y->title);
+    } else if (by == 2) {
+        d = x->bytes < y->bytes ? 1 : x->bytes > y->bytes ? -1 : 0;
+    } else {
+        d = x->when < y->when ? 1 : x->when > y->when ? -1 : 0;
+    }
+    if (d) {
+        return d * Sort_Sign(SORT_LOCAL);
+    }
+    return x->when < y->when ? 1 : x->when > y->when ? -1 : SDL_strcmp(x->file, y->file);
 }
 
 static void Local_Scan(void) {
@@ -1399,7 +1411,7 @@ static void Local_Scan(void) {
     localCount = 0;
     SDL_EnumerateDirectory(path, Local_Each, NULL);
     if (localCount > 1) {
-        SDL_qsort(localDemos, (size_t)localCount, sizeof(localDemos[0]), Local_Newer);
+        SDL_qsort(localDemos, (size_t)localCount, sizeof(localDemos[0]), Local_Order);
     }
     localAt = SDL_GetTicks();
 }
@@ -1412,8 +1424,8 @@ static void Local_Folder(void) {
     Path_Reveal(path);
 }
 
-static void Local_Row(const localDemo_t* d, int index, float x, float y, float w, const float* col) {
-    char line[160], size[24];
+static void Local_Row(const localDemo_t* d, int index, float x, float y, float w, const float* col, bool days) {
+    char line[160], size[24], when[24];
     float mid = y + LOCAL_ROW * 0.5f, bh = 32.0f, by = mid - bh * 0.5f;
     Uint32 ink;
 
@@ -1425,7 +1437,12 @@ static void Local_Row(const localDemo_t* d, int index, float x, float y, float w
     } else {
         Hub_Fit(FONT_HUB_RIVAL, col[0], mid, tone.ink, d->title, col[1] - col[0] - 14.0f);
     }
-    Hub_Plain(FONT_HUB_DATO, col[1], mid, tone.ink2, d->hour[0] ? d->hour : "-", 0.0f);
+    if (!days && d->day[0] && d->hour[0]) {
+        SDL_snprintf(when, sizeof(when), "%.2s-%.2s %s", d->day + 8, d->day + 5, d->hour);
+    } else {
+        SDL_strlcpy(when, d->hour[0] ? d->hour : "-", sizeof(when));
+    }
+    Hub_Plain(FONT_HUB_DATO, col[1], mid, tone.ink2, when, 0.0f);
     Demo_Size((int)SDL_min(d->bytes, (Sint64)SDL_MAX_SINT32), size, sizeof(size));
     Hub_Plain(FONT_HUB_DATO, col[2], mid, tone.ink2, size, 0.0f);
     Row_Fill(HIT_LOCAL_PLAY, index, false, col[3], by, 32.0f, bh, &ink);
@@ -1437,6 +1454,7 @@ static float Local_View(float y, float top) {
     float x = HUB_IN + HUB_PAD, w = HUB_CW - HUB_PAD * 2.0f, bw = Caps_Width(FONT_BOXBTN, T(TXT_DEMO_FOLDER), TRACK_BUTTON) + 36.0f;
     float col[4], ty, body, ry;
     int i, groups = 0;
+    bool days = sortBy[SORT_LOCAL].col == 1;
 
     Hub_Button(BTN_HUB_FOLDER, HUB_IN + HUB_CW - bw, top + 10.0f - 20.0f, T(TXT_DEMO_FOLDER), tone.p3, tone.p4);
     if (!localAt || SDL_GetTicks() - localAt > 5000) {
@@ -1448,21 +1466,21 @@ static float Local_View(float y, float top) {
         Hub_Empty(x, y + HUB_PAD, w, T(TXT_DEMO_LOCAL_EMPTY), true);
         return y + HUB_PAD * 2.0f + body;
     }
-    for (i = 0; i < localCount; i++) {
+    for (i = 0; days && i < localCount; i++) {
         groups += !i || SDL_strcmp(localDemos[i].day, localDemos[i - 1].day);
     }
     body = 28.0f + (float)groups * DEMO_DAY + (float)localCount * LOCAL_ROW;
     ty = Hub_Card(y, HUB_PAD * 2.0f + body, NULL, NULL);
     col[3] = x + w - 8.0f - 32.0f;
     col[2] = col[3] - 14.0f - 72.0f;
-    col[1] = col[2] - 14.0f - 56.0f;
+    col[1] = col[2] - 14.0f - (days ? 56.0f : 104.0f);
     col[0] = x + 8.0f + 64.0f + 14.0f;
-    Draw_Caps(FONT_HUB_MONO, col[0], ty + 10.0f, tone.ink2, T(TXT_DEMO_NAME), 1.6f);
-    Draw_Caps(FONT_HUB_MONO, col[1], ty + 10.0f, tone.ink2, T(TXT_DEMO_TIME), 1.6f);
-    Draw_Caps(FONT_HUB_MONO, col[2], ty + 10.0f, tone.ink2, T(TXT_DEMO_SIZE), 1.6f);
+    Sort_Head(SORT_LOCAL, 0, col[0], 0.0f, ty, 0, T(TXT_DEMO_NAME));
+    Sort_Head(SORT_LOCAL, 1, col[1], 0.0f, ty, 0, T(TXT_DEMO_TIME));
+    Sort_Head(SORT_LOCAL, 2, col[2], 0.0f, ty, 0, T(TXT_DEMO_SIZE));
     ry = ty + 28.0f;
     for (i = 0; i < localCount; i++) {
-        if (!i || SDL_strcmp(localDemos[i].day, localDemos[i - 1].day)) {
+        if (days && (!i || SDL_strcmp(localDemos[i].day, localDemos[i - 1].day))) {
             if (Hub_Visible(ry, DEMO_DAY)) {
                 if (i) {
                     Draw_Rect(x + 8.0f, ry + 6.0f, w - 16.0f, 1.0f, Col_Alpha(tone.ink2, 0.18f));
@@ -1473,7 +1491,7 @@ static float Local_View(float y, float top) {
             ry += DEMO_DAY;
         }
         if (Hub_Visible(ry, LOCAL_ROW)) {
-            Local_Row(&localDemos[i], i, x, ry, w, col);
+            Local_Row(&localDemos[i], i, x, ry, w, col, days);
         }
         ry += LOCAL_ROW;
     }
@@ -1711,12 +1729,36 @@ static void Clan_Head(float ty, const float* col, const float* width) {
     int i;
 
     for (i = 0; i < 6; i++) {
-        if (i == 1) {
-            Draw_Caps(FONT_HUB_MONO, col[i], ty + 10.0f, tone.ink2, T(labels[i]), 1.6f);
-        } else {
-            Hub_CapsCenter(FONT_HUB_MONO, col[i] + width[i] * 0.5f, ty + 10.0f, tone.ink2, T(labels[i]), 1.6f);
-        }
+        Sort_Head(SORT_CLANS, i, col[i], width[i], ty, i == 1 ? 0 : 1, T(labels[i]));
     }
+}
+
+static int SDLCALL Clan_Order(const void* a, const void* b) {
+    int ia = *(const int*)a, ib = *(const int*)b, d = 0;
+    const hubClan_t* x = &hubClans.clans[ia];
+    const hubClan_t* y = &hubClans.clans[ib];
+
+    switch (sortBy[SORT_CLANS].col) {
+        case 0:
+            if (x->ranked != y->ranked) {
+                return x->ranked ? -1 : 1;
+            }
+            d = x->rank - y->rank;
+            break;
+        case 1:
+            d = Name_Order(x->name, y->name);
+            break;
+        case 2:
+            d = y->members - x->members;
+            break;
+        case 5:
+            d = Sort_Floats(y->kd, x->kd);
+            break;
+        default:
+            d = y->elo - x->elo;
+            break;
+    }
+    return d ? d * Sort_Sign(SORT_CLANS) : ia - ib;
 }
 
 static float Clan_Pill(float x, float mid, bool draw) {
@@ -1773,7 +1815,7 @@ static float Hub_ClansView(float y) {
     const hubClans_t* cs = &hubClans;
     float col[6], width[6], x = HUB_IN + HUB_PAD, w = HUB_CW - HUB_PAD * 2.0f, ty, body;
     char line[160];
-    int i;
+    int i, order[HUB_CLAN_MAX];
 
     for (i = 0; i < HUB_RANK_MODES; i++) {
         modes[i] = hubModeName[hubRankModes[i]];
@@ -1795,10 +1837,14 @@ static float Hub_ClansView(float y) {
     Clan_Columns(x + 8.0f, w - 16.0f, col, width);
     Clan_Head(ty, col, width);
     for (i = 0; i < cs->count; i++) {
+        order[i] = i;
+    }
+    SDL_qsort(order, (size_t)cs->count, sizeof(order[0]), Clan_Order);
+    for (i = 0; i < cs->count; i++) {
         float ry = ty + 28.0f + CLAN_ROW * (float)i;
 
         if (Hub_Visible(ry, CLAN_ROW)) {
-            Clan_Row(i, x, ry, w, col, width);
+            Clan_Row(order[i], x, ry, w, col, width);
         }
     }
     return y + HUB_PAD * 2.0f + body;
@@ -1969,23 +2015,53 @@ static void Roster_Columns(float x, float w, float* col, float* width) {
     }
 }
 
+static int SDLCALL Roster_Order(const void* a, const void* b) {
+    static const int weight[4] = {0, 1, 3, 2};
+    int ia = *(const int*)a, ib = *(const int*)b, d = 0;
+    const hubMember_t* x = &hubClan.men[ia];
+    const hubMember_t* y = &hubClan.men[ib];
+
+    switch (sortBy[SORT_ROSTER].col) {
+        case 0:
+            if ((x->rank > 0) != (y->rank > 0)) {
+                return x->rank > 0 ? -1 : 1;
+            }
+            d = x->rank - y->rank;
+            break;
+        case 1:
+            d = Name_Order(x->raw, y->raw);
+            break;
+        case 4:
+            d = weight[x->role & 3] - weight[y->role & 3];
+            break;
+        default:
+            d = y->rating - x->rating;
+            break;
+    }
+    return d ? d * Sort_Sign(SORT_ROSTER) : ia - ib;
+}
+
 static float Clan_RosterCard(float y) {
     static const int roles[4] = {TXT_CLAN_FOUNDER, TXT_CLAN_ADMIN, TXT_CLAN_MEMBER, TXT_CLAN_MOD};
     const hubClanPage_t* cp = &hubClan;
     float col[5], width[5], x = HUB_IN + HUB_PAD, w = HUB_CW - HUB_PAD * 2.0f, ty, body, nx;
     char line[48];
-    int i;
+    int i, order[HUB_CLAN_MEN];
 
     body = 28.0f + (float)cp->count * ROSTER_ROW;
     ty = Hub_Card(y, HUB_PAD * 2.0f + 24.0f + 16.0f + body, T(TXT_CLAN_ROSTER), Text_Upper(Clan_People(cp->members))) + 16.0f;
     Roster_Columns(x + 8.0f, w - 16.0f, col, width);
-    Draw_Caps(FONT_HUB_MONO, col[0], ty + 10.0f, tone.ink2, T(TXT_HUB_COL_RANK), 1.6f);
-    Draw_Caps(FONT_HUB_MONO, col[1], ty + 10.0f, tone.ink2, T(TXT_HUB_COL_PLAYER), 1.6f);
-    Hub_CapsCenter(FONT_HUB_MONO, col[2] + width[2] * 0.5f, ty + 10.0f, tone.ink2, T(TXT_HUB_TIER), 1.6f);
-    Draw_Caps(FONT_HUB_MONO, col[3] + width[3] - Caps_Width(FONT_HUB_MONO, T(TXT_HUB_COL_ELO), 1.6f), ty + 10.0f, tone.ink2, T(TXT_HUB_COL_ELO), 1.6f);
-    Draw_Caps(FONT_HUB_MONO, col[4] + width[4] - Caps_Width(FONT_HUB_MONO, T(TXT_CLAN_ROLE), 1.6f), ty + 10.0f, tone.ink2, T(TXT_CLAN_ROLE), 1.6f);
+    Sort_Head(SORT_ROSTER, 0, col[0], width[0], ty, 0, T(TXT_HUB_COL_RANK));
+    Sort_Head(SORT_ROSTER, 1, col[1], width[1], ty, 0, T(TXT_HUB_COL_PLAYER));
+    Sort_Head(SORT_ROSTER, 2, col[2], width[2], ty, 1, T(TXT_HUB_TIER));
+    Sort_Head(SORT_ROSTER, 3, col[3], width[3], ty, 2, T(TXT_HUB_COL_ELO));
+    Sort_Head(SORT_ROSTER, 4, col[4], width[4], ty, 2, T(TXT_CLAN_ROLE));
     for (i = 0; i < cp->count; i++) {
-        const hubMember_t* m = &cp->men[i];
+        order[i] = i;
+    }
+    SDL_qsort(order, (size_t)cp->count, sizeof(order[0]), Roster_Order);
+    for (i = 0; i < cp->count; i++) {
+        const hubMember_t* m = &cp->men[order[i]];
         const pic_t* cover = m->banner[0] ? Pic_Get("R:", m->banner) : NULL;
         float ry = ty + 28.0f + ROSTER_ROW * (float)i, mid = ry + ROSTER_ROW * 0.5f, hot;
         const char* role = T(roles[m->role]);
