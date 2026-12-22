@@ -104,6 +104,7 @@ static void Shot_Clicks(void) {
         int hit;
 
         hubHeat = hubOpen ? 1.0f : 0.0f;
+        moreHeat = moreOpen ? 1.0f : 0.0f;
         optsHeat = optsOpen ? 1.0f : 0.0f;
         langHeat = langOpen ? 1.0f : 0.0f;
         boxHeat = boxOpen ? 1.0f : 0.0f;
@@ -111,7 +112,7 @@ static void Shot_Clicks(void) {
         hit = Button_At(x, y);
         Button_Press(hit);
         Friends_Poll();
-        SDL_Log("clic %.0f,%.0f: boton %d, hub %d, vista %d, cuadro %d, amigos %d, ajustes %d, idiomas %d", x, y, hit, (int)hubOpen, (int)Hub_View(),
+        SDL_Log("clic %.0f,%.0f: boton %d, hub %d, vista %d, mas %d, cuadro %d, amigos %d, ajustes %d, idiomas %d", x, y, hit, (int)hubOpen, (int)Hub_View(), (int)moreOpen,
                 (int)boxOpen, (int)frWide, (int)optsOpen, (int)langOpen);
         list = SDL_strchr(list, ';');
         list = list ? list + 1 : NULL;
@@ -211,6 +212,7 @@ int main(int argc, char** argv) {
     option = SDL_getenv("LAUNCHER_TAB");
     optsOpen = option && option[0] == '4';
     langOpen = option && option[0] == '9';
+    moreOpen = option && option[0] == 'm';
     hubShotTab = option && (option[0] == '5' || option[0] == '6' || option[0] == '8') ? HUB_SERVERS : -1;
     hubShotY = option && option[0] == '6' ? 10000.0f : -1.0f;
     boxWant = option && (option[0] == '7' || option[0] == '8') ? 1 : 0;
@@ -731,6 +733,7 @@ int main(int argc, char** argv) {
             optsHeat = optsOpen ? 1.0f : 0.0f;
             frontDim = Front_HasMen() ? 1.0f : 0.0f;
             langHeat = langOpen ? 1.0f : 0.0f;
+            moreHeat = moreOpen ? 1.0f : 0.0f;
             for (k = 0; k < shotCount; k++) {
                 shots[k].heat = 1.0f;
             }

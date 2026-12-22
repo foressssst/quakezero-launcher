@@ -566,15 +566,23 @@ static int Nav_Active(void) {
 
 static float Draw_CapsFit(int fontIndex, float x, float mid, Uint32 rgba, const char* text, float track, float width);
 
+static float Nav_MoreWidth(void) {
+    return Caps_Width(FONT_NAV, T(TXT_NAV_MORE), TRACK_NAV) + 4.0f + MORE_ICON;
+}
+
 static float Nav_Gap(void) {
     float total = 0.0f, room = CTRL_R - CTRL_W * 5.0f - 16.0f - NAV_X;
     int i, n = 0;
 
     for (i = 0; i < NAV_ITEMS; i++) {
-        if (Nav_Has(i)) {
+        if (Nav_Has(i) && !Nav_Folded(i)) {
             total += Caps_Width(FONT_NAV, T(navNames[i]), TRACK_NAV);
             n++;
         }
+    }
+    if (Club_On()) {
+        total += Nav_MoreWidth();
+        n++;
     }
     if (n < 2) {
         return NAV_GAP;
@@ -582,12 +590,30 @@ static float Nav_Gap(void) {
     return SDL_clamp((room - total) / (float)(n - 1), 10.0f, NAV_GAP);
 }
 
+static void Nav_More(float x, float gap, bool live) {
+    float lit = moreHeat, w = Nav_MoreWidth(), arrow = x + w - MORE_ICON;
+    int i;
+
+    moreX = x;
+    for (i = 0; i < NAV_ITEMS; i++) {
+        if (Nav_Folded(i)) {
+            navX[i] = x - NAV_PILL;
+            navW[i] = w + NAV_PILL * 2.0f;
+            lit = SDL_max(lit, navLit[i]);
+        }
+    }
+    lit = SDL_max(lit, heat[BTN_NAV_MORE]);
+    Draw_Caps(FONT_NAV, x, TOP_MID, Col_Mix(COL_NAV, COL_WHITE, lit), T(TXT_NAV_MORE), TRACK_NAV);
+    Draw_Spin(&iconMore, arrow, TOP_MID - MORE_ICON * 0.5f, moreHeat * 180.0f - 180.0f, Col_Mix(COL_NAV, COL_WHITE, lit));
+    Button_Set(BTN_NAV_MORE, x - gap * 0.5f, TOP_MID - 18.0f, w + gap, 36.0f, live);
+}
+
 static void Draw_Nav(void) {
     float x = NAV_X, gap = Nav_Gap();
     bool live = Nav_Shown() && !boxOpen;
     int i;
 
-    Buttons_Hide(BTN_NAV_0, BTN_NAV_LAST);
+    Buttons_Hide(BTN_NAV_0, BTN_NAV_MORE);
     if (!Nav_Shown()) {
         pillX = -1.0f;
         return;
@@ -600,7 +626,7 @@ static void Draw_Nav(void) {
         float tw = Caps_Width(FONT_NAV, text, TRACK_NAV);
 
         navW[i] = 0.0f;
-        if (!Nav_Has(i)) {
+        if (!Nav_Has(i) || Nav_Folded(i)) {
             continue;
         }
         navX[i] = x - NAV_PILL;
@@ -608,6 +634,9 @@ static void Draw_Nav(void) {
         Draw_Caps(FONT_NAV, x, TOP_MID, Col_Mix(COL_NAV, COL_WHITE, SDL_max(navLit[i], heat[BTN_NAV_0 + i])), text, TRACK_NAV);
         Button_Set(BTN_NAV_0 + i, x - gap * 0.5f, TOP_MID - 18.0f, tw + gap, 36.0f, live);
         x += tw + gap;
+    }
+    if (Club_On()) {
+        Nav_More(x, gap, live);
     }
 }
 
@@ -1401,6 +1430,32 @@ static void Menu_Back(float x, float w, float h, float open) {
 static void Menu_Item(const button_t* b, float hot, bool current, float open) {
     if (current || hot > 0.0f) {
         Draw_Round(b->x, b->y + Menu_Drop(open), b->w, b->h, ITEM_R, Col_Alpha(current ? COL_P3 : COL_P2, open * (current ? 1.0f : hot)));
+    }
+}
+
+static void Draw_More(void) {
+    float open = moreHeat * moreHeat * (3.0f - 2.0f * moreHeat), x = moreX - MENU_PAD - 14.0f;
+    int i, active = Nav_Active(), row = 0;
+
+    if (open <= 0.0f || !Club_On() || !Nav_Shown()) {
+        return;
+    }
+    for (i = 0; i < NAV_ITEMS; i++) {
+        row += Nav_Folded(i);
+    }
+    Menu_Back(x, MORE_W, OPTS_ROW * (float)row + MENU_PAD * 2.0f, open);
+    row = 0;
+    for (i = 0; i < NAV_ITEMS; i++) {
+        const button_t* b = &buttons[BTN_NAV_0 + i];
+        float hot = heat[BTN_NAV_0 + i];
+
+        if (!Nav_Folded(i)) {
+            continue;
+        }
+        Button_Set(BTN_NAV_0 + i, x + MENU_PAD, OPTS_Y + MENU_PAD + OPTS_ROW * (float)row++, MORE_W - MENU_PAD * 2.0f, OPTS_ROW, moreOpen);
+        Menu_Item(b, hot, i == active, open);
+        Draw_Text(FONT_TEXT, b->x + 14.0f, Text_Mid(FONT_TEXT, b->y + Menu_Drop(open) + b->h * 0.5f),
+                  Col_Alpha(i == active ? COL_WHITE : Col_Mix(COL_W70, COL_WHITE, hot), open), T(navNames[i]), -1);
     }
 }
 

@@ -246,6 +246,7 @@
 #define NAV_GAP 24.0f
 #define NAV_X (LOGO_X + 212.0f)
 #define NAV_PILL 12.0f
+#define MORE_W 224.0f
 #define BASE_Y 540.0f
 #define TITLE_H 58.0f
 #define FRONT_MEN 8
@@ -453,6 +454,7 @@ enum {
     BTN_CLOSE,
     BTN_NAV_0,
     BTN_NAV_LAST = BTN_NAV_0 + NAV_ITEMS - 1,
+    BTN_NAV_MORE,
     BTN_MENU_0,
     BTN_MENU_LAST = BTN_MENU_0 + OPTS_ROWS - 1,
     BTN_LANG_0,
@@ -734,6 +736,8 @@ static bool qlNameOn;
 static bool optsOpen, betaChannel, startMinimized, startupOn, autoTried, prefStartup, prefBeta, prefShortcut, prefDemos, demosOn, checkPending, trayOnGame;
 static bool autoUpdateOn = true;
 static float optsHeat;
+static bool moreOpen;
+static float moreHeat, moreX;
 static char connectTo[64], demoTo[128], joinNow[64];
 static char srvText[64];
 

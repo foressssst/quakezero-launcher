@@ -203,6 +203,7 @@ static void Draw_Frame(void) {
     Friends_Draw();
     Draw_Options();
     Draw_Languages();
+    Draw_More();
     if (boxOpen) {
         Buttons_Hide(BTN_PLAY, BTN_OPTS);
         Buttons_Hide(BTN_MENU_0, BTN_MAN_MORE);
@@ -307,6 +308,8 @@ static bool Heat_Update(float dt, bool notes) {
     }
     if (hotButton >= BTN_NAV_0 && hotButton <= BTN_NAV_LAST && buttons[hotButton].visible) {
         active = hotButton - BTN_NAV_0;
+    } else if ((hotButton == BTN_NAV_MORE || moreOpen) && Club_On()) {
+        active = NAV_ITEMS - 1;
     }
     moving |= Ease(&pillA, active >= 0 ? 1.0f : 0.0f, dt * 9.0f);
     if (active >= 0 && navW[active] > 0.0f) {
@@ -319,6 +322,7 @@ static bool Heat_Update(float dt, bool notes) {
     }
     moving |= Ease(&optsHeat, optsOpen ? 1.0f : 0.0f, dt * 7.0f);
     moving |= Ease(&langHeat, langOpen ? 1.0f : 0.0f, dt * 7.0f);
+    moving |= Ease(&moreHeat, moreOpen ? 1.0f : 0.0f, dt * 7.0f);
     moving |= Hub_Update(dt);
     moving |= SDL_GetTicks() < rollUntil;
     moving |= Toast_Update(dt);
@@ -527,7 +531,7 @@ static void Lang_Pick(int id) {
 }
 
 static bool Button_Press(int index) {
-    bool wasOpts = optsOpen, wasLang = langOpen;
+    bool wasOpts = optsOpen, wasLang = langOpen, wasMore = moreOpen;
 
     Menus_Close();
     if (index >= BTN_REPORT_TEXT && index <= BTN_REPORT_CANCEL) {
@@ -655,6 +659,9 @@ static bool Button_Press(int index) {
             break;
         case BTN_LANG:
             langOpen = !wasLang;
+            break;
+        case BTN_NAV_MORE:
+            moreOpen = !wasMore;
             break;
         case BTN_OPTS:
             optsOpen = !wasOpts;

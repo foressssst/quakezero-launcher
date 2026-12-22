@@ -1000,6 +1000,10 @@ static bool Nav_Has(int i) {
     return (navTabs[i] != HUB_MATCHES && navTabs[i] != HUB_RANKING && navTabs[i] != HUB_CLANS) || Club_On();
 }
 
+static bool Nav_Folded(int i) {
+    return Club_On() && (navTabs[i] == HUB_CLANS || navTabs[i] == HUB_MATCHES || navTabs[i] == HUB_COMMANDS);
+}
+
 static bool Button_Has(int i, float x, float y) {
     const button_t* b = &buttons[i];
 
@@ -1016,6 +1020,11 @@ static int Button_At(float x, float y) {
     }
     for (i = BTN_LANG_0; langOpen && i <= BTN_LANG_LAST; i++) {
         if (Button_Has(i, x, y)) {
+            return i;
+        }
+    }
+    for (i = BTN_NAV_0; moreOpen && i <= BTN_NAV_LAST; i++) {
+        if (Nav_Folded(i - BTN_NAV_0) && Button_Has(i, x, y)) {
             return i;
         }
     }
