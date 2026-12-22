@@ -7,7 +7,7 @@
 #define REPORT_W 980.0f
 #define REPORT_H 570.0f
 #define REPORT_PAD 30.0f
-#define REPORT_LEFT 470.0f
+#define REPORT_LEFT 460.0f
 #define REPORT_LINE 24.0f
 
 enum { REPORT_IDLE, REPORT_SENDING, REPORT_DONE, REPORT_NET, REPORT_LIMIT, REPORT_EMPTY };
@@ -536,8 +536,7 @@ static void Report_Open(void) {
     reportFocus = 0;
     reportScroll = 0.0f;
     reportOpen = true;
-    optsOpen = false;
-    langOpen = false;
+    Menus_Close();
     boxOpen = false;
 }
 
@@ -710,7 +709,6 @@ static float Report_Lines(int font, float x, float y, float width, float lineH, 
     char* end;
 
     SDL_strlcpy(reportDraw, text, sizeof(reportDraw));
-    wrapPlain = true;
     for (;;) {
         end = SDL_strchr(line, '\n');
         if (end) {
@@ -722,7 +720,6 @@ static float Report_Lines(int font, float x, float y, float width, float lineH, 
         }
         line = end + 1;
     }
-    wrapPlain = false;
     return y;
 }
 
@@ -738,6 +735,6 @@ static void Report_Clip(float x, float y, float w, float h) {
 
 static void Report_Field(int index, float x, float y, float w, float h, bool focus) {
     Button_Set(index, x, y, w, h, true);
-    Draw_Round(x, y, w, h, ITEM_R, COL_P1);
-    Draw_RoundLine(x, y, w, h, ITEM_R, focus ? COL_W70 : Col_Mix(COL_P4, COL_W40, heat[index]));
+    Draw_Round(x, y, w, h, BUTTON_R, COL_PAGE);
+    Draw_RoundLine(x, y, w, h, BUTTON_R, focus ? COL_W70 : Col_Mix(COL_P4, COL_W40, heat[index]));
 }

@@ -551,10 +551,11 @@ static void Srv_Build(void) {
     bool seen[SRV_MAX];
     int n, i, k;
 
-    if (srvAt && now - srvAt < 500) {
+    if (srvAt && now - srvAt < 500 && srvClub == Club_On()) {
         return;
     }
     srvAt = now;
+    srvClub = Club_On();
     SDL_zeroa(seen);
     n = SteamF_State() == STEAMF_UP ? SteamW_Copy(worldRaw, STEAMW_MAX) : 0;
 #ifdef LAUNCHER_SHOT
@@ -797,7 +798,6 @@ static void Draw_Star(float cx, float cy, float r, Uint32 rgba) {
     mesh_t m;
     int i, j, k;
 
-    Xf_Pick(cx - r, cy - r, r * 2.0f, r * 2.0f);
     rgba = Col_Fade(rgba);
     if (!(rgba & 255)) {
         return;
@@ -852,21 +852,10 @@ static bool Srv_Match(const listed_t* l) {
     return Srv_Pass(l) && Srv_Base(l);
 }
 
-static float Srv_Chip(int index, float x, float y, float h, const char* text, bool on) {
-    float w = Text_Width(FONT_HUB_BIO, text, -1) + 36.0f;
-
-    Draw_Shadow(x, y, w, h, HUB_R, 0.3f);
-    Draw_Round(x, y, w, h, HUB_R, on ? tone.p4 : Col_Mix(tone.p2, tone.p3, heat[index]));
-    Draw_Text(FONT_HUB_BIO, x + 18.0f, Text_Mid(FONT_HUB_BIO, y + h * 0.5f), on ? tone.ink : Col_Mix(tone.ink2, tone.ink, heat[index] * 0.7f), text, -1);
-    Hub_Set(index, x, y, w, h);
-    return w;
-}
-
 static float Srv_Filters(float y) {
     const char* chips[4] = {T(TXT_SRV_NO_EMPTY), T(TXT_SRV_NO_FULL), NULL, T(TXT_SRV_REFRESH)};
     bool on[4] = {srvNoEmpty, srvNoFull, srvPing != 0, SDL_GetAtomicInt(&serversState) == 1 || SteamW_State() == STEAMW_LOADING};
-    float h = 44.0f, mid = y + h * 0.5f, gap = 12.0f, w = 0.0f, x, tx, room;
-    const char* shown = srvText;
+    float x, w = HUB_CW;
     char line[64];
     int i;
 
@@ -877,33 +866,14 @@ static float Srv_Filters(float y) {
     }
     chips[2] = line;
     for (i = 0; i < 4; i++) {
-        w += Text_Width(FONT_HUB_BIO, chips[i], -1) + 36.0f + gap;
+        w -= Caps_Width(FONT_HUB_SEASON, chips[i], 0.78f) + FIND_H * 0.9f + 8.0f;
     }
-    w = HUB_CW - w;
-    tx = HUB_IN + 18.0f + SEARCH_ICON + 12.0f;
-    room = w - (tx - HUB_IN) - 14.0f;
-    Draw_Shadow(HUB_IN, y, w, h, HUB_R, 0.3f);
-    Draw_Round(HUB_IN, y, w, h, HUB_R, tone.p2);
-    Draw_Icon(&iconSearch, HUB_IN + 18.0f, mid - SEARCH_ICON * 0.5f, SEARCH_ICON, tone.ink2);
-    if (!srvText[0]) {
-        Draw_Text(FONT_HUB_BIO, tx, Text_Mid(FONT_HUB_BIO, mid), Col_Alpha(tone.ink2, 0.8f), Text_Fit(FONT_HUB_BIO, T(TXT_SRV_FIND), room), -1);
-    } else {
-        while (*shown && Text_Width(FONT_HUB_BIO, shown, -1) > room - 8.0f) {
-            shown++;
-            while ((*shown & 0xC0) == 0x80) {
-                shown++;
-            }
-        }
-        Draw_Text(FONT_HUB_BIO, tx, Text_Mid(FONT_HUB_BIO, mid), tone.ink, shown, -1);
-    }
-    if (findTyping && (SDL_GetTicks() / 530) % 2 == 0) {
-        Draw_Rect(tx + (shown[0] ? Text_Width(FONT_HUB_BIO, shown, -1) + 2.0f : 0.0f), mid - 10.0f, 2.0f, 20.0f, tone.ink);
-    }
-    x = HUB_IN + w + gap;
+    Find_Box(y, w, srvText, T(TXT_SRV_FIND));
+    x = HUB_IN + w + 8.0f;
     for (i = 0; i < 4; i++) {
-        x += Srv_Chip(BTN_HUB_SUB_0 + i, x, y, h, chips[i], on[i]) + gap;
+        x += Hub_Chip(BTN_HUB_SUB_0 + i, x, y + FIND_H * 0.5f, FIND_H, chips[i], on[i]) + 8.0f;
     }
-    return y + h + 20.0f;
+    return y + FIND_H + 16.0f;
 }
 
 static void Srv_Ping(float x, float mid, int ms) {
@@ -982,8 +952,9 @@ static bool Srv_NeedVersion(char* out, size_t size) {
 static float Hub_ServersView(float y) {
     static const char* tabs[SRV_MODES + 3];
     char line[96], need[24], outdated[256];
-    float x = HUB_IN + HUB_PAD, w = HUB_CW - HUB_PAD * 2.0f, bw = Caps_Width(FONT_BOXBTN, T(TXT_JOIN), TRACK_BUTTON) + 32.0f;
-    float name = x + 8.0f + 56.0f + 14.0f, meta = name + 400.0f, end = x + w - 24.0f, ping = end - 104.0f - 36.0f - 96.0f, bx = ping - 24.0f - bw;
+    float x = HUB_IN, w = HUB_CW, bw = Caps_Width(FONT_BOXBTN, T(TXT_JOIN), TRACK_BUTTON) + 32.0f;
+    float name = x + 10.0f + 64.0f + 14.0f, end = x + w - 38.0f, ping = end - 84.0f - 24.0f - 70.0f, bx = ping - 16.0f - bw;
+    float meta = name + (ping - 16.0f - name) * 0.56f;
     float ty, body;
     int i, k = 0, shown = 0, hidden = 0, state = SteamW_State();
     bool steam = SteamF_State() == STEAMF_UP, club = Club_On();
@@ -998,7 +969,7 @@ static float Hub_ServersView(float y) {
     }
     tabs[SRV_FAV_TAB] = T(TXT_SRV_FAVS);
     Fav_Steam();
-    Hub_Tabs(BTN_HUB_MODE_0, SRV_MODES + 2 + club, club ? tabs : tabs + 1, club || !hubSrvTab ? hubSrvTab : hubSrvTab - 1, HUB_IN, y + 10.0f, FONT_HUB_SEASON, 0.78f, 20.0f);
+    Hub_Chips(BTN_HUB_MODE_0, SRV_MODES + 2 + club, club ? tabs : tabs + 1, club || !hubSrvTab ? hubSrvTab : hubSrvTab - 1, HUB_IN, y + 10.0f);
     y = Srv_Filters(y + 20.0f + 24.0f);
     World_Want(60000);
     Srv_Build();
@@ -1017,7 +988,7 @@ static float Hub_ServersView(float y) {
         SDL_snprintf(outdated, sizeof(outdated), T(TXT_SRV_OUTDATED), installedVersion, need);
         body = Hub_Empty(0.0f, 0.0f, w, outdated, false);
         Hub_Card(y, HUB_PAD * 2.0f + body, NULL, NULL);
-        Hub_Empty(x, y + HUB_PAD, w, outdated, true);
+        Hub_Empty(HUB_IN, y + 8.0f, HUB_CW, outdated, true);
         y += HUB_PAD * 2.0f + body + 16.0f;
     }
     if (!shown) {
@@ -1026,7 +997,7 @@ static float Hub_ServersView(float y) {
 
         body = Hub_Empty(0.0f, 0.0f, w, note, false);
         Hub_Card(y, HUB_PAD * 2.0f + body, NULL, NULL);
-        Hub_Empty(x, y + HUB_PAD, w, note, true);
+        Hub_Empty(HUB_IN, y + 8.0f, HUB_CW, note, true);
         y += HUB_PAD * 2.0f + body;
     } else {
         ty = Hub_Card(y, HUB_PAD * 2.0f + 28.0f + (float)shown * SRV_ROW, NULL, NULL);
@@ -1038,7 +1009,7 @@ static float Hub_ServersView(float y) {
             const listed_t* l = &srvList[srvView[i]];
             const server_t* s = &l->s;
             char head[sizeof(s->name)];
-            const char *fit, *rest;
+            const char *fit, *big;
             float ry, mid, hot, join, room, at, star;
             bool fav = Fav_Find(s->addr) >= 0;
 
@@ -1054,37 +1025,37 @@ static float Hub_ServersView(float y) {
                 srvShown[srvShownCount++] = srvView[i];
             }
             hot = Hub_Hit(HIT_SERVER, i, s->addr, x, ry, bx - 7.0f - x, SRV_ROW);
-            hot = SDL_max(hot, Hub_Hit(HIT_SERVER, i, s->addr, bx + bw + 7.0f, ry, x + w - bx - bw - 7.0f - 22.0f, SRV_ROW));
-            star = Hub_Hit(HIT_SERVER_FAV, i, s->addr, x + w - 22.0f, ry, 22.0f, SRV_ROW);
+            hot = SDL_max(hot, Hub_Hit(HIT_SERVER, i, s->addr, bx + bw + 7.0f, ry, x + w - bx - bw - 7.0f - 32.0f, SRV_ROW));
+            star = Hub_Hit(HIT_SERVER_FAV, i, s->addr, x + w - 32.0f, ry, 32.0f, SRV_ROW);
             hot = SDL_max(hot, star);
             join = Hub_Hit(HIT_SERVER_JOIN, i, s->addr, bx, mid - 15.0f, bw, 30.0f);
             hot = SDL_max(hot, join);
-            Hub_RowBack(x, ry, w, SRV_ROW, hot);
+            Map_Row(s->map, x, ry, w, SRV_ROW, hot);
             if (hot > 0.0f) {
-                Draw_Round(bx, mid - 15.0f, bw, 30.0f, 6.0f, Col_Alpha(Col_Mix(tone.p4, Col_Mix(tone.p4, tone.ink, 0.12f), join), hot));
+                Draw_Round(bx, mid - 15.0f, bw, 30.0f, PILL, Col_Alpha(Col_Mix(tone.p4, Col_Mix(tone.p4, tone.ink, 0.12f), join), hot));
                 Hub_CapsCenter(FONT_BOXBTN, bx + bw * 0.5f, mid, Col_Alpha(Col_Mix(tone.ink2, tone.ink, join), hot), T(TXT_JOIN), TRACK_BUTTON);
             }
-            Draw_Thumb(s->map, x + 8.0f, mid - 16.0f, 56.0f, 32.0f);
-            room = meta - name - 14.0f;
-            rest = Text_Split(FONT_SV_LIST, s->name, room, head, sizeof(head));
-            if (rest) {
-                Draw_Text(FONT_SV_LIST, name, Text_Mid(FONT_SV_LIST, mid - 8.5f), tone.ink, Text_Fit(FONT_SV_LIST, head, room), -1);
-            }
-            at = rest ? mid + 8.5f : mid;
-            fit = Text_Fit(FONT_SV_LIST, rest ? rest : s->name, room - (l->club ? SEAL_ICON + 6.0f : 0.0f));
+            Draw_Thumb(s->map, x + 10.0f, mid - 19.0f, 64.0f, 38.0f);
+            room = meta - name - 14.0f - (l->club ? SEAL_ICON + 6.0f : 0.0f);
+            big = Front_Name(s->name, head, sizeof(head));
+            at = head[0] ? mid - 8.5f : mid;
+            fit = Text_Fit(FONT_SV_LIST, big, room);
             Draw_Text(FONT_SV_LIST, name, Text_Mid(FONT_SV_LIST, at), tone.ink, fit, -1);
             if (l->club) {
                 Draw_Seal(name + Text_Width(FONT_SV_LIST, fit, -1) + 6.0f, at, SEAL_ICON);
+            }
+            if (head[0]) {
+                Hub_Fit(FONT_HUB_RANKSTAT, name, mid + 10.0f, Col_Mix(tone.ink2, tone.ink, 0.6f), head, meta - name - 14.0f);
             }
             if (l->arena == 1) {
                 SDL_snprintf(line, sizeof(line), "%s - %s - %s", s->mode, Map_Title(s->map), T(TXT_SRV_ARENA_FULL));
             } else {
                 SDL_snprintf(line, sizeof(line), "%s - %s", s->mode, Map_Title(s->map));
             }
-            Draw_CapsFit(FONT_HUB_MONO, meta, mid, tone.ink2, line, 1.6f, bx - 14.0f - meta);
+            Draw_CapsFit(FONT_HUB_MONO, meta, mid, tone.ink2, line, 1.6f, (hot > 0.0f ? bx - 10.0f : ping - 16.0f) - meta);
             Srv_Ping(ping, mid, l->ping);
             Srv_People(end, mid, s);
-            Draw_Star(x + w - 11.0f, mid, 7.0f, fav ? tone.ink : Col_Alpha(tone.ink2, 0.35f + 0.5f * star));
+            Draw_Star(x + w - 18.0f, mid, 7.0f, fav ? tone.ink : Col_Alpha(tone.ink2, 0.35f + 0.5f * star));
         }
         y = ty + 28.0f + (float)shown * SRV_ROW + HUB_PAD;
         if (hidden) {

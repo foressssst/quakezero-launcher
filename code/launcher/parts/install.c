@@ -145,6 +145,15 @@ static void Sort_Save(char* text, size_t size) {
     }
 }
 
+static bool Menus_Open(void) {
+    return optsOpen || langOpen;
+}
+
+static void Menus_Close(void) {
+    optsOpen = false;
+    langOpen = false;
+}
+
 static void Settings_Write(const char* root);
 static void Fav_Parse(const char* list);
 
@@ -211,6 +220,9 @@ static void Settings_Load(void) {
     Cfg_Word(text, "server_sort", word, sizeof(word));
     sortBy[SORT_SERVERS].col = !SDL_strcmp(word, "players") ? 1 : !SDL_strcmp(word, "mode") ? 2 : !SDL_strcmp(word, "name") ? 3 : 0;
     Sort_Load(text);
+    Cfg_Word(text, "back_map", backLast, sizeof(backLast));
+    Cfg_Word(text, "friends_open", word, sizeof(word));
+    frWide = !SDL_strcmp(word, "1");
     Cfg_Word(text, "max_ping", word, sizeof(word));
     for (srvPing = (int)SDL_arraysize(srvPings) - 1; srvPing > 0 && srvPings[srvPing] != SDL_atoi(word); srvPing--) {
     }
@@ -255,6 +267,12 @@ static void Settings_Write(const char* root) {
                      sortBy[SORT_SERVERS].col == 1 ? "players" : sortBy[SORT_SERVERS].col == 2 ? "mode" : "name");
     }
     Sort_Save(text, sizeof(text));
+    if (backLast[0]) {
+        SDL_snprintf(text + strlen(text), sizeof(text) - strlen(text), "back_map = \"%s\"\n", backLast);
+    }
+    if (frWide) {
+        SDL_strlcat(text, "friends_open = 1\n", sizeof(text));
+    }
     if (favSteamDone) {
         SDL_strlcat(text, "favorites_steam = 1\n", sizeof(text));
     }
@@ -282,6 +300,11 @@ static void Settings_Write(const char* root) {
 }
 
 static void Settings_Save(void) {
+#ifdef LAUNCHER_SHOT
+    if (SDL_getenv("LAUNCHER_CLIC")) {
+        return;
+    }
+#endif
     Settings_Write(basePath);
 }
 

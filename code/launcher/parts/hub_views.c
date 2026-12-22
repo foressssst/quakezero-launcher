@@ -175,6 +175,13 @@ static void Hub_Icon(const char* path, float cx, float cy, float side) {
     Draw_Image(&pic->img, cx - w * 0.5f, cy - h * 0.5f, w, h, pic->heat);
 }
 
+static void Map_Row(const char* map, float x, float y, float w, float h, float hot) {
+    if (hot > 0.0f) {
+        Draw_Round(x, y + 2.0f, w, h - 4.0f, ROW_R, Col_Alpha(tone.p3, hot));
+    }
+    Map_Back(map, x, y + 2.0f, w, h - 4.0f, ROW_R, hot);
+}
+
 static void Hub_Shot(const char* map, float x, float y, float w, float h, float radius, float gray) {
     const shot_t* shot = map[0] ? Shot_Find(map) : NULL;
     const shot_t* fallback = Shot_Find("*default");
@@ -222,42 +229,98 @@ static float Hub_Button(int index, float x, float y, const char* text, Uint32 fi
     float w = Caps_Width(FONT_BOXBTN, text, TRACK_BUTTON) + 36.0f;
 
     Hub_Set(index, x, y, w, 40.0f);
-    Draw_Round(x, y, w, 40.0f, 6.0f, Col_Mix(fill, hotFill, hubLive ? heat[index] : 0.0f));
+    Draw_Round(x, y, w, 40.0f, PILL, Col_Mix(fill, hotFill, hubLive ? heat[index] : 0.0f));
     Draw_Caps(FONT_BOXBTN, x + 18.0f, y + 20.0f, Col_Mix(tone.ink2, tone.ink, hubLive ? heat[index] : 0.0f), text, TRACK_BUTTON);
     return w;
 }
 
-static float Hub_Tabs(int first, int count, const char* const* names, int selected, float x, float mid, int font, float track, float gap) {
+static float Hub_Chip(int index, float x, float mid, float h, const char* text, bool on) {
+    float tw = Caps_Width(FONT_HUB_SEASON, text, 0.78f), w = tw + SDL_max(28.0f, h * 0.9f), hot = hubLive ? heat[index] : 0.0f;
+
+    if (on) {
+        Draw_Round(x, mid - h * 0.5f, w, h, PILL, tone.ink);
+    } else {
+        Draw_RoundLine(x, mid - h * 0.5f, w, h, PILL, Col_Alpha(COL_PURE, 0.12f + 0.16f * hot));
+    }
+    Draw_Caps(FONT_HUB_SEASON, x + (w - tw) * 0.5f, mid, on ? COL_INK : Col_Mix(tone.ink2, tone.ink, hot), text, 0.78f);
+    Hub_Set(index, x, mid - h * 0.5f, w, h);
+    return w;
+}
+
+static void Hub_Chips(int first, int count, const char* const* names, int selected, float x, float mid) {
     int i;
 
     for (i = 0; i < count; i++) {
-        float w = Caps_Width(font, names[i], track);
-        Uint32 c = i == selected ? tone.ink : Col_Mix(tone.ink2, tone.ink, heat[first + i] * 0.7f);
-
-        Draw_Caps(font, x, mid, c, names[i], track);
-        Hub_Set(first + i, x - 6.0f, mid - 14.0f, w + 12.0f, 28.0f);
-        x += w + gap;
+        x += Hub_Chip(first + i, x, mid, CHIP_H, names[i], i == selected) + 8.0f;
     }
-    return x;
+}
+
+static void Hub_Segments(int first, int count, const char* const* names, int selected, float x, float y) {
+    float w = 8.0f, h = SEG_H - 8.0f;
+    int i;
+
+    for (i = 0; i < count; i++) {
+        w += Caps_Width(FONT_HUB_SEASON, names[i], 0.78f) + 36.0f;
+    }
+    Draw_Round(x, y, w, SEG_H, PILL, tone.p2);
+    x += 4.0f;
+    for (i = 0; i < count; i++) {
+        float hot = hubLive ? heat[first + i] : 0.0f;
+
+        w = Caps_Width(FONT_HUB_SEASON, names[i], 0.78f) + 36.0f;
+        if (i == selected) {
+            Draw_Round(x, y + 4.0f, w, h, PILL, tone.ink);
+        } else if (hot > 0.0f) {
+            Draw_Round(x, y + 4.0f, w, h, PILL, Col_Alpha(tone.p4, hot));
+        }
+        Draw_Caps(FONT_HUB_SEASON, x + 18.0f, y + SEG_H * 0.5f, i == selected ? COL_INK : Col_Mix(tone.ink2, tone.ink, hot), names[i], 0.78f);
+        Hub_Set(first + i, x, y + 4.0f, w, h);
+        x += w;
+    }
+}
+
+static void Find_Box(float y, float w, const char* text, const char* hint) {
+    float mid = y + FIND_H * 0.5f, tx = HUB_IN + 20.0f + SEARCH_ICON + 12.0f, room = w - (tx - HUB_IN) - 20.0f;
+
+    Draw_Round(HUB_IN, y, w, FIND_H, PILL, tone.p2);
+    Draw_RoundLine(HUB_IN, y, w, FIND_H, PILL, Col_Alpha(COL_PURE, text[0] ? 0.32f : 0.12f));
+    Draw_Icon(&iconSearch, HUB_IN + 20.0f, mid - SEARCH_ICON * 0.5f, SEARCH_ICON, tone.ink2);
+    if (!text[0]) {
+        Draw_Text(FONT_HUB_BIO, tx, Text_Mid(FONT_HUB_BIO, mid), Col_Alpha(tone.ink2, 0.8f), Text_Width(FONT_HUB_BIO, hint, -1) > room ? T(TXT_SEARCH) : hint, -1);
+    }
+    while (*text && Text_Width(FONT_HUB_BIO, text, -1) > room - 8.0f) {
+        text++;
+        while ((*text & 0xC0) == 0x80) {
+            text++;
+        }
+    }
+    if (text[0]) {
+        Draw_Text(FONT_HUB_BIO, tx, Text_Mid(FONT_HUB_BIO, mid), tone.ink, text, -1);
+    }
+    if (findTyping && (SDL_GetTicks() / 530) % 2 == 0) {
+        Draw_Rect(tx + (text[0] ? Text_Width(FONT_HUB_BIO, text, -1) + 2.0f : -5.0f), mid - 10.0f, 2.0f, 20.0f, tone.ink);
+    }
 }
 
 static void Hub_RowBack(float x, float y, float w, float h, float hot) {
     if (hot > 0.0f) {
-        Draw_Round(x, y, w, h, 8.0f, Col_Alpha(tone.p3, hot));
+        Draw_Round(x, y, w, h, ROW_R, Col_Alpha(tone.p3, hot));
     }
 }
 
 
 static float Hub_Card(float y, float h, const char* title, const char* aside) {
+    if (!title) {
+        return y + 4.0f;
+    }
     Draw_Shadow(HUB_IN, y, HUB_CW, h, HUB_R, 0.3f);
     Draw_Round(HUB_IN, y, HUB_CW, h, HUB_R, tone.p2);
-    if (title) {
-        Draw_Caps(FONT_HUB_SECTION, HUB_IN + HUB_PAD, y + HUB_PAD + 12.0f, tone.ink, title, 0.8f);
-    }
+    Draw_Strip(HUB_IN, y, HUB_CW, tone.p3);
+    Draw_Caps(FONT_HUB_SECTION, HUB_IN + HUB_PAD, y + HEAD_H * 0.5f, tone.ink, title, 0.8f);
     if (aside) {
-        Hub_Plain(FONT_HUB_ASIDE, HUB_IN + HUB_CW - HUB_PAD - Plain_Width(FONT_HUB_ASIDE, aside, 1.2f), y + HUB_PAD + 12.0f, tone.ink2, aside, 1.2f);
+        Draw_Caps(FONT_HUB_ASIDE, HUB_IN + HUB_CW - HUB_PAD - Caps_Width(FONT_HUB_ASIDE, aside, 1.2f), y + HEAD_H * 0.5f, tone.ink2, aside, 1.2f);
     }
-    return y + HUB_PAD + (title ? 24.0f : 0.0f);
+    return y + HUB_PAD + 24.0f;
 }
 
 static float Para_Height(int font, float width, float lineH, const char* text) {
@@ -304,9 +367,9 @@ static float Hub_Header(float y) {
     ay = top + 16.0f - 54.0f;
     pic = Pic_Get("A:", pl->avatar);
     if (pic) {
-        Draw_RoundImage(&pic->img, ax, ay, 104.0f, 104.0f, 8.0f, Col_Gray(1.0f, pic->heat));
+        Draw_RoundImage(&pic->img, ax, ay, 104.0f, 104.0f, BUTTON_R, Col_Gray(1.0f, pic->heat));
     } else {
-        Hub_Initial(pl->raw, ax, ay, 104.0f, 8.0f, FONT_HUB_INITIAL);
+        Hub_Initial(pl->raw, ax, ay, 104.0f, BUTTON_R, FONT_HUB_INITIAL);
     }
     tx = ax + 104.0f + 18.0f;
     bw = Caps_Width(FONT_BOXBTN, T(TXT_HUB_SITE), TRACK_BUTTON) + 36.0f;
@@ -383,9 +446,19 @@ static int Caps_Wrap(int font, float x, float mid, float step, Uint32 rgba, cons
     return SDL_max(lines, 1);
 }
 
+#define TILE_PAD 14.0f
+#define TILE_ROW 128.0f
+#define TILE_ROW_MAP 150.0f
+
 static float Hub_Tile(float x, float y, float w, float h, const char* label, Uint32 fill) {
-    Draw_Round(x, y, w, h, 8.0f, fill);
-    return 15.75f * (float)(Caps_Wrap(FONT_HUB_LABEL, x + 18.0f, y + 24.3f, 15.75f, tone.ink2, label, 1.05f, w - 36.0f, true) - 1);
+    Draw_Round(x, y, w, h, BUTTON_R, fill);
+    return 15.75f * (float)(Caps_Wrap(FONT_HUB_LABEL, x + TILE_PAD, y + 24.3f, 15.75f, tone.ink2, label, 1.05f, w - TILE_PAD * 2.0f, true) - 1);
+}
+
+static void Hub_Figure(float x, float mid, float w, const char* text) {
+    int font = Text_Width(FONT_HUB_FIGURE, text, -1) + 0.28f * (float)SDL_strlen(text) > w ? FONT_HUB_RANKNUM : FONT_HUB_FIGURE;
+
+    Hub_Plain(font, x, mid, tone.ink, Text_Fit(font, text, w), 0.28f);
 }
 
 static void Hub_Mark(float x, float mid, int why, int left) {
@@ -416,8 +489,8 @@ static float Hub_StatsCard(float y) {
     const char* mode = hubModeName[hubMode];
     char aside[96], line[96], a[24], b[24];
     bool closed = hubSeason < HUB_SEASONS - 1, clutch = hubMode == 0 && !closed;
-    int elo, wins, losses, draws, games, rate, n = clutch ? 6 : 5;
-    float inner = HUB_CW - HUB_PAD * 2.0f, unit = (inner - 10.0f * (float)(n - 1)) / (1.55f + (float)(n - 1)), x, w, ty, o, h;
+    int elo, wins, losses, draws, games, rate;
+    float inner = HUB_CW - HUB_PAD * 2.0f, x, w = (inner - 20.0f) / 3.0f, ty, o, h = TILE_ROW;
 
     if (closed) {
         elo = st->elo;
@@ -433,23 +506,20 @@ static float Hub_StatsCard(float y) {
     games = wins + losses + draws;
     rate = games > 0 ? (int)SDL_floorf((float)wins * 100.0f / (float)games + 0.5f) : 0;
     SDL_snprintf(aside, sizeof(aside), "%s \xc2\xb7 %s", Text_Upper(mode), Season_Name(hubSeason));
-    h = 150.0f + 15.75f * (float)(Caps_Wrap(FONT_HUB_LABEL, 0.0f, 0.0f, 0.0f, 0, T(TXT_HUB_FAV), 1.05f, unit - 36.0f, false) - 1);
-    ty = Hub_Card(y, HUB_PAD * 2.0f + 24.0f + 16.0f + h, T(TXT_HUB_STATS), aside) + 16.0f;
+    ty = Hub_Card(y, HUB_PAD * 2.0f + 24.0f + 16.0f + TILE_ROW + 10.0f + TILE_ROW_MAP, T(TXT_HUB_STATS), aside) + 16.0f;
     x = HUB_IN + HUB_PAD;
 
-    w = unit * 1.55f;
     Hub_Tile(x, ty, w, h, T(TXT_HUB_TIER), tone.p3);
-    ty += (h - 150.0f) * 0.5f;
-    Hub_Icon(hubTierImage[Tier_Of(elo)], x + 18.0f + 28.0f, ty + 88.3f, 56.0f);
+    ty += (h - TILE_ROW_MAP) * 0.5f;
+    Hub_Icon(hubTierImage[Tier_Of(elo)], x + TILE_PAD + 28.0f, ty + 88.3f, 56.0f);
     SDL_snprintf(line, sizeof(line), "%d", Roll_Int("elo", elo, true));
-    Hub_Plain(FONT_HUB_FIGURE, x + 18.0f + 56.0f + 16.0f, ty + 81.0f, tone.ink, line, 0.28f);
+    Hub_Plain(FONT_HUB_FIGURE, x + TILE_PAD + 56.0f + 16.0f, ty + 81.0f, tone.ink, line, 0.28f);
     SDL_snprintf(line, sizeof(line), T(TXT_HUB_ELO), Text_Upper(mode));
-    Draw_Caps(FONT_HUB_LABEL, x + 18.0f + 56.0f + 16.0f, ty + 103.0f, tone.ink2, line, 0.84f);
-    Hub_Mark(x + 18.0f + 56.0f + 16.0f + Caps_Width(FONT_HUB_LABEL, line, 0.84f) + 6.0f, ty + 103.0f, st->why, st->left);
-    ty -= (h - 150.0f) * 0.5f;
+    Draw_Caps(FONT_HUB_LABEL, x + TILE_PAD + 56.0f + 16.0f, ty + 103.0f, tone.ink2, line, 0.84f);
+    Hub_Mark(x + TILE_PAD + 56.0f + 16.0f + Caps_Width(FONT_HUB_LABEL, line, 0.84f) + 6.0f, ty + 103.0f, st->why, st->left);
+    ty -= (h - TILE_ROW_MAP) * 0.5f;
     x += w + 10.0f;
 
-    w = unit;
     if (!closed && st->haveRank && st->rank > 0) {
         float hot = hubLive ? heat[BTN_HUB_RANKLINK] : 0.0f;
 
@@ -481,28 +551,31 @@ static float Hub_StatsCard(float y) {
         }
         SDL_strlcpy(aside, T(st->why == WHY_PLACEMENT ? TXT_HUB_TO_ENTER : TXT_HUB_COME_BACK), sizeof(aside));
     }
-    Hub_Plain(FONT_HUB_FIGURE, x + 18.0f, ty + o + 59.3f, tone.ink, Text_Fit(FONT_HUB_FIGURE, line, w - 36.0f), 0.28f);
-    Caps_Wrap(FONT_HUB_LABEL, x + 18.0f, ty + o + 85.4f, 14.7f, tone.ink2, aside, 0.84f, w - 36.0f, true);
+    Hub_Figure(x + TILE_PAD, ty + o + 59.3f, w - TILE_PAD * 2.0f, line);
+    Caps_Wrap(FONT_HUB_LABEL, x + TILE_PAD, ty + o + 85.4f, 14.7f, tone.ink2, aside, 0.84f, w - TILE_PAD * 2.0f, true);
     x += w + 10.0f;
 
     o = Hub_Tile(x, ty, w, h, T(TXT_HUB_RECORD), tone.p3);
     SDL_snprintf(line, sizeof(line), "%d-%d", Roll_Int("wins", wins, true), Roll_Int("losses", losses, true));
-    Hub_Plain(FONT_HUB_FIGURE, x + 18.0f, ty + o + 59.3f, tone.ink, line, 0.28f);
+    Hub_Figure(x + TILE_PAD, ty + o + 59.3f, w - TILE_PAD * 2.0f, line);
     SDL_snprintf(line, sizeof(line), T(TXT_HUB_WINRATE), Roll_Int("rate", rate, true));
-    o += 14.7f * (float)(Caps_Wrap(FONT_HUB_LABEL, x + 18.0f, ty + o + 85.4f, 14.7f, tone.ink2, line, 0.84f, w - 36.0f, true) - 1);
-    Draw_Round(x + 18.0f, ty + o + 106.7f, w - 36.0f, 4.0f, 2.0f, tone.p1);
+    o += 14.7f * (float)(Caps_Wrap(FONT_HUB_LABEL, x + TILE_PAD, ty + o + 85.4f, 14.7f, tone.ink2, line, 0.84f, w - TILE_PAD * 2.0f, true) - 1);
+    Draw_Round(x + TILE_PAD, ty + o + 106.7f, w - TILE_PAD * 2.0f, 4.0f, 2.0f, tone.p1);
     if (rate > 0) {
-        Draw_Round(x + 18.0f, ty + o + 106.7f, SDL_max(4.0f, (w - 36.0f) * Roll_Get("rate", (float)rate, true) / 100.0f), 4.0f, 2.0f, tone.ink);
+        Draw_Round(x + TILE_PAD, ty + o + 106.7f, SDL_max(4.0f, (w - TILE_PAD * 2.0f) * Roll_Get("rate", (float)rate, true) / 100.0f), 4.0f, 2.0f, tone.ink);
     }
-    x += w + 10.0f;
+    x = HUB_IN + HUB_PAD;
+    ty += h + 10.0f;
+    h = TILE_ROW_MAP;
+    w = clutch ? w : (inner - 10.0f) * 0.5f;
 
     o = Hub_Tile(x, ty, w, h, T(TXT_HUB_KD), tone.p3);
     SDL_snprintf(line, sizeof(line), "%.2f", Roll_Get("kd", st->kills > 0 ? (float)st->kills / (float)SDL_max(st->deaths, 1) : 0.0f, true));
-    Hub_Plain(FONT_HUB_FIGURE, x + 18.0f, ty + o + 59.3f, tone.ink, line, 0.28f);
+    Hub_Figure(x + TILE_PAD, ty + o + 59.3f, w - TILE_PAD * 2.0f, line);
     Num_Text(st->kills, a, sizeof(a));
     Num_Text(st->deaths, b, sizeof(b));
     SDL_snprintf(line, sizeof(line), T(TXT_HUB_FRAGS), a, b);
-    Caps_Wrap(FONT_HUB_LABEL, x + 18.0f, ty + o + 85.4f, 14.7f, tone.ink2, line, 0.84f, w - 36.0f, true);
+    Caps_Wrap(FONT_HUB_LABEL, x + TILE_PAD, ty + o + 85.4f, 14.7f, tone.ink2, line, 0.84f, w - TILE_PAD * 2.0f, true);
     x += w + 10.0f;
 
     if (clutch) {
@@ -515,15 +588,15 @@ static float Hub_StatsCard(float y) {
             SDL_strlcpy(line, "\xe2\x80\x94", sizeof(line));
             SDL_strlcpy(aside, T(TXT_HUB_CLUTCH_SOON), sizeof(aside));
         }
-        Hub_Plain(FONT_HUB_FIGURE, x + 18.0f, ty + o + 59.3f, tone.ink, line, 0.28f);
-        Caps_Wrap(FONT_HUB_LABEL, x + 18.0f, ty + o + 85.4f, 14.7f, tone.ink2, aside, 0.84f, w - 36.0f, true);
+        Hub_Figure(x + TILE_PAD, ty + o + 59.3f, w - TILE_PAD * 2.0f, line);
+        Caps_Wrap(FONT_HUB_LABEL, x + TILE_PAD, ty + o + 85.4f, 14.7f, tone.ink2, aside, 0.84f, w - TILE_PAD * 2.0f, true);
         x += w + 10.0f;
     }
 
     o = Hub_Tile(x, ty, w, h, T(TXT_HUB_FAV), tone.p3);
-    Hub_Shot(st->favMap[0] ? st->favMap : "", x + 18.0f, ty + o + 44.6f, w - 36.0f, 64.0f, 6.0f, 1.0f);
-    Draw_CapsFit(FONT_HUB_LABEL, x + 18.0f, ty + o + 128.0f, tone.ink2, st->favMap[0] ? Map_Title(st->favMap) : T(TXT_HUB_FAV_NONE), 0.84f, w - 36.0f);
-    return y + HUB_PAD * 2.0f + 24.0f + 16.0f + h;
+    Hub_Shot(st->favMap[0] ? st->favMap : "", x + TILE_PAD, ty + o + 44.6f, w - TILE_PAD * 2.0f, 64.0f, 6.0f, 1.0f);
+    Draw_CapsFit(FONT_HUB_LABEL, x + TILE_PAD, ty + o + 128.0f, tone.ink2, st->favMap[0] ? Map_Title(st->favMap) : T(TXT_HUB_FAV_NONE), 0.84f, w - TILE_PAD * 2.0f);
+    return y + HUB_PAD * 2.0f + 24.0f + 16.0f + TILE_ROW + 10.0f + TILE_ROW_MAP;
 }
 
 static int Chart_Points(const hubStats_t* st, float x, float y, float w, float h, float* px, float* py, float* lo, float* hi) {
@@ -610,7 +683,6 @@ static void Hub_Chart(float x, float y, float w, float h) {
     char text[48], num[24];
     int n, i, nv = 0, ni = 0;
 
-    Xf_Pick(x, y, w, h);
     fill = Chart_Color(tone.gold, 0.08f);
     line = Chart_Color(tone.gold, 1.0f);
     clear = Chart_Color(tone.gold, 0.0f);
@@ -842,13 +914,13 @@ static void Hub_GameRow(const hubGame_t* g, int index, float x, float y, float w
     float col[8], mid = y + 27.0f, hot;
     Uint32 c;
 
-    hot = Hub_Hit(HIT_MATCH, index, g->id, x, y, w, 54.0f);
-    Hub_RowBack(x, y, w, 54.0f, hot);
+    hot = Hub_Hit(HIT_MATCH, index, g->id, x, y, w, GAME_ROW);
+    Map_Row(g->map, x, y, w, GAME_ROW, hot);
     Game_Columns(x + 8.0f, w - 16.0f, col);
     c = g->win ? COL_OK : g->draw ? tone.ink2 : COL_MAL;
     Hub_Center(FONT_HUB_RESULT, col[0] + 20.0f, mid, c, g->win ? "W" : g->draw ? "E" : "L");
-    Hub_Shot(g->map, col[1], mid - 20.0f, 64.0f, 40.0f, 6.0f, 1.0f);
-    Draw_CapsFit(FONT_HUB_SEASON, col[2], mid - 8.0f, tone.ink, g->server, 0.4f, col[3] - col[2] - 14.0f);
+    Hub_Shot(g->map, col[1], mid - 20.0f, 64.0f, 40.0f, THUMB_R, 1.0f);
+    Draw_CapsFit(FONT_HUB_SEASON, col[2], mid - 8.0f, tone.ink, Front_Short(g->server), 0.4f, col[3] - col[2] - 14.0f);
     SDL_snprintf(line, sizeof(line), "%s - %s", Text_Upper(g->mode), Map_Title(g->map));
     Draw_CapsFit(FONT_HUB_MAPLINE, col[2], mid + 9.0f, tone.ink2, line, 0.69f, col[3] - col[2] - 14.0f);
     if (g->rival[0]) {
@@ -888,15 +960,15 @@ static float Hub_RecentCard(float y) {
         Hub_Empty(x, ty, w, text, true);
         return y + HUB_PAD * 2.0f + 24.0f + 16.0f + body;
     }
-    body = 28.0f + (float)st->gameCount * 54.0f;
+    body = 28.0f + (float)st->gameCount * GAME_ROW;
     ty = Hub_Card(y, HUB_PAD * 2.0f + 24.0f + 16.0f + body, T(TXT_HUB_RECENT), NULL) + 16.0f;
-    bw = Caps_Width(FONT_BOXBTN, T(TXT_HUB_SEE_ALL), TRACK_BUTTON) + 36.0f;
-    Hub_Button(BTN_HUB_ALL, HUB_IN + HUB_CW - HUB_PAD - bw, y + HUB_PAD - 8.0f, T(TXT_HUB_SEE_ALL), tone.p3, tone.p4);
+    bw = Caps_Width(FONT_HUB_SEASON, T(TXT_HUB_SEE_ALL), 0.78f) + 28.0f;
+    Hub_Chip(BTN_HUB_ALL, HUB_IN + HUB_CW - 14.0f - bw, y + HEAD_H * 0.5f, CHIP_H, T(TXT_HUB_SEE_ALL), false);
     Hub_GameHead(x, w, ty + 10.0f);
     for (i = 0; i < st->gameCount; i++) {
-        float ry = ty + 28.0f + 54.0f * (float)i;
+        float ry = ty + 28.0f + GAME_ROW * (float)i;
 
-        if (Hub_Visible(ry, 54.0f)) {
+        if (Hub_Visible(ry, GAME_ROW)) {
             Hub_GameRow(&st->games[i], i, x, ry, w);
         }
     }
@@ -939,9 +1011,9 @@ static float Hub_ProfileView(float y) {
         Draw_Para(FONT_HUB_BIO, HUB_IN + HUB_PAD, y + HUB_PAD + 24.0f + 12.0f, HUB_CW - HUB_PAD * 2.0f, 24.0f, tone.ink, hubPlayer.bio);
         y += HUB_PAD * 2.0f + 24.0f + 12.0f + bio + HUB_SECTION;
     }
-    Hub_Tabs(BTN_HUB_MODE_0, HUB_MODES, modes, hubMode, HUB_IN, y + 10.0f, FONT_HUB_TAB, 0.96f, 30.0f);
-    Hub_Tabs(BTN_HUB_SEASON_0, HUB_SEASONS, seasons, hubSeason, HUB_IN, y + 44.0f, FONT_HUB_SEASON, 0.78f, 20.0f);
-    y += 54.0f + 24.0f;
+    Hub_Segments(BTN_HUB_MODE_0, HUB_MODES, modes, hubMode, HUB_IN, y);
+    Hub_Chips(BTN_HUB_SEASON_0, HUB_SEASONS, seasons, hubSeason, HUB_IN, y + SEG_H + 14.0f + CHIP_H * 0.5f);
+    y += SEG_H + 14.0f + CHIP_H + 20.0f;
     if (!Slot_Ready(&slotStats) || hubStats.status != PRO_READY) {
         return Hub_Status(y, &slotStats, TXT_HUB_FAILED);
     }
@@ -979,7 +1051,7 @@ static float Hub_GamesView(float y) {
     const hubGames_t* gs = &hubGames;
     const char* modeName = hubGamesMode ? hubModeName[hubGamesMode - 1] : NULL;
     char line[128], num[24];
-    float x = HUB_IN + HUB_PAD, w = HUB_CW - HUB_PAD * 2.0f, ty, body;
+    float x = HUB_IN, w = HUB_CW, ty, body;
     int i;
 
     if (!hubWho[0]) {
@@ -1002,10 +1074,9 @@ static float Hub_GamesView(float y) {
         } else {
             SDL_snprintf(line, sizeof(line), T(gs->total == 1 ? TXT_HUB_COUNT_ALL_ONE : TXT_HUB_COUNT_ALL), num);
         }
-        Hub_Plain(FONT_HUB_BIO, HUB_IN, y + 10.0f, tone.ink2, line, 0.0f);
+        Hub_Plain(FONT_HUB_BIO, HUB_IN + HUB_CW - Plain_Width(FONT_HUB_BIO, line, 0.0f), y + 10.0f, tone.ink2, line, 0.0f);
     }
-    y += 40.0f;
-    Hub_Tabs(BTN_HUB_MODE_0, HUB_MODES + 1, modes, hubGamesMode, HUB_IN, y + 10.0f, FONT_HUB_TAB, 0.96f, 30.0f);
+    Hub_Chips(BTN_HUB_MODE_0, HUB_MODES + 1, modes, hubGamesMode, HUB_IN, y + 10.0f);
     y += 20.0f + 24.0f;
     if (!Slot_Ready(&slotGames) || gs->status != PRO_READY) {
         return Hub_Status(y, &slotGames, TXT_HUB_FAILED);
@@ -1018,16 +1089,16 @@ static float Hub_GamesView(float y) {
         }
         body = Hub_Empty(0.0f, 0.0f, w, line, false);
         Hub_Card(y, HUB_PAD * 2.0f + body, NULL, NULL);
-        Hub_Empty(x, y + HUB_PAD, w, line, true);
+        Hub_Empty(HUB_IN, y + 8.0f, HUB_CW, line, true);
         return y + HUB_PAD * 2.0f + body;
     }
     body = 28.0f + (float)gs->count * 54.0f + (gs->pages > 1 ? 24.0f + 40.0f : 0.0f);
     ty = Hub_Card(y, HUB_PAD * 2.0f + body, NULL, NULL);
     Hub_GameHead(x, w, ty + 10.0f);
     for (i = 0; i < gs->count; i++) {
-        float ry = ty + 28.0f + 54.0f * (float)i;
+        float ry = ty + 28.0f + GAME_ROW * (float)i;
 
-        if (Hub_Visible(ry, 54.0f)) {
+        if (Hub_Visible(ry, GAME_ROW)) {
             Hub_GameRow(&gs->games[i], i, x, ry, w);
         }
     }
@@ -1145,7 +1216,7 @@ static void Demo_DayName(const char* day, char* out, size_t size) {
 static float Row_Fill(int kind, int index, bool profile, float x, float y, float w, float h, Uint32* ink) {
     float hot = Hub_Hit(kind, index, profile ? "p" : "", x, y, w, h);
 
-    Draw_Round(x, y, w, h, 6.0f, Col_Mix(tone.p3, tone.p4, hot));
+    Draw_Round(x, y, w, h, ITEM_R, Col_Mix(tone.p3, tone.p4, hot));
     *ink = Col_Mix(tone.ink2, tone.ink, hot);
     return hot;
 }
@@ -1157,9 +1228,10 @@ static void Demo_Row(const hubDemos_t* ds, int index, bool profile, float x, flo
     bool busy = Demo_Busy() && !SDL_strcmp(demoName, d->local), failed = demoFail[0] && !SDL_strcmp(demoFail, d->local);
     Uint32 ink;
 
+    Map_Row(d->map, x, y, w, DEMO_ROW, 0.0f);
     Demo_Columns(x + 8.0f, w - 16.0f, col);
-    Hub_Shot(d->map, col[0], mid - 20.0f, 64.0f, 40.0f, 6.0f, 1.0f);
-    Draw_CapsFit(FONT_HUB_SEASON, col[1], mid - 8.0f, tone.ink, d->server[0] ? d->server : "-", 0.4f, col[2] - col[1] - 14.0f);
+    Hub_Shot(d->map, col[0], mid - 20.0f, 64.0f, 40.0f, THUMB_R, 1.0f);
+    Draw_CapsFit(FONT_HUB_SEASON, col[1], mid - 8.0f, tone.ink, d->server[0] ? Front_Short(d->server) : "-", 0.4f, col[2] - col[1] - 14.0f);
     if (failed) {
         Hub_Fit(FONT_HUB_DATO, col[1], mid + 9.0f, COL_MAL, T(TXT_DEMO_FAILED), col[2] - col[1] - 14.0f);
     } else {
@@ -1196,11 +1268,11 @@ static void Demo_Row(const hubDemos_t* ds, int index, bool profile, float x, flo
     if (busy && demoWatch) {
         float p = Demo_Progress();
 
-        Draw_Round(col[6], by + bh * (1.0f - p), 32.0f, bh * p, 6.0f, Col_Alpha(COL_GOLD, 0.35f));
+        Draw_Round(col[6], by + bh * (1.0f - p), 32.0f, bh * p, ITEM_R, Col_Alpha(COL_GOLD, 0.35f));
     }
     Draw_Spin(&iconPlay, col[6] + (32.0f - CHECK_ICON) * 0.5f + 1.0f, mid - CHECK_ICON * 0.5f, 0.0f, ink);
     if (d->have) {
-        Draw_Round(col[7], by, 32.0f, bh, 6.0f, Col_Alpha(tone.p3, 0.5f));
+        Draw_Round(col[7], by, 32.0f, bh, ITEM_R, Col_Alpha(tone.p3, 0.5f));
         Draw_Spin(&iconCheck, col[7] + (32.0f - CHECK_ICON) * 0.5f, mid - CHECK_ICON * 0.5f, 0.0f, COL_OK);
     } else {
         float ax = col[7] + 16.0f;
@@ -1209,7 +1281,7 @@ static void Demo_Row(const hubDemos_t* ds, int index, bool profile, float x, flo
         if (busy && !demoWatch) {
             float p = Demo_Progress();
 
-            Draw_Round(col[7], by + bh * (1.0f - p), 32.0f, bh * p, 6.0f, Col_Alpha(COL_GOLD, 0.35f));
+            Draw_Round(col[7], by + bh * (1.0f - p), 32.0f, bh * p, ITEM_R, Col_Alpha(COL_GOLD, 0.35f));
         }
         if (failed) {
             ink = COL_MAL;
@@ -1243,7 +1315,7 @@ static float Demo_List(const hubDemos_t* ds, int count, bool profile, float x, f
         if (!i || SDL_strcmp(ds->demos[i].day, ds->demos[i - 1].day)) {
             if (Hub_Visible(y, DEMO_DAY)) {
                 if (i) {
-                    Draw_Rect(x + 8.0f, y + 6.0f, w - 16.0f, 1.0f, Col_Alpha(tone.ink2, 0.18f));
+                    Draw_Hair(x + 8.0f, y + 6.0f, w - 16.0f, Col_Alpha(tone.ink2, 0.18f));
                 }
                 Demo_DayName(ds->demos[i].day, day, sizeof(day));
                 Draw_Caps(FONT_HUB_SEASON, x + 8.0f, y + DEMO_DAY * 0.5f + 4.0f, tone.ink, day, 0.78f);
@@ -1429,7 +1501,8 @@ static void Local_Row(const localDemo_t* d, int index, float x, float y, const f
     float mid = y + LOCAL_ROW * 0.5f, bh = 32.0f, by = mid - bh * 0.5f;
     Uint32 ink;
 
-    Hub_Shot(d->map, x + 8.0f, mid - 20.0f, 64.0f, 40.0f, 6.0f, 1.0f);
+    Map_Row(d->map, x, y, HUB_CW, LOCAL_ROW, 0.0f);
+    Hub_Shot(d->map, x + 8.0f, mid - 20.0f, 64.0f, 40.0f, THUMB_R, 1.0f);
     if (d->map[0]) {
         SDL_snprintf(line, sizeof(line), "%s - %s", Text_Upper(d->mode), Map_Title(d->map));
         Draw_CapsFit(FONT_HUB_SEASON, col[0], mid - 8.0f, tone.ink, line, 0.4f, col[1] - col[0] - 14.0f);
@@ -1451,19 +1524,19 @@ static void Local_Row(const localDemo_t* d, int index, float x, float y, const f
 
 static float Local_View(float y, float top) {
     char day[64];
-    float x = HUB_IN + HUB_PAD, w = HUB_CW - HUB_PAD * 2.0f, bw = Caps_Width(FONT_BOXBTN, T(TXT_DEMO_FOLDER), TRACK_BUTTON) + 36.0f;
+    float x = HUB_IN, w = HUB_CW, bw = Caps_Width(FONT_BOXBTN, T(TXT_DEMO_FOLDER), TRACK_BUTTON) + 36.0f;
     float col[4], ty, body, ry;
     int i, groups = 0;
     bool days = sortBy[SORT_LOCAL].col == 1;
 
-    Hub_Button(BTN_HUB_FOLDER, HUB_IN + HUB_CW - bw, top + 10.0f - 20.0f, T(TXT_DEMO_FOLDER), tone.p3, tone.p4);
+    Hub_Button(BTN_HUB_FOLDER, HUB_IN + HUB_CW - bw, top, T(TXT_DEMO_FOLDER), tone.p3, tone.p4);
     if (!localAt || SDL_GetTicks() - localAt > 5000) {
         Local_Scan();
     }
     if (!localCount) {
         body = Hub_Empty(0.0f, 0.0f, w, T(TXT_DEMO_LOCAL_EMPTY), false);
         Hub_Card(y, HUB_PAD * 2.0f + body, NULL, NULL);
-        Hub_Empty(x, y + HUB_PAD, w, T(TXT_DEMO_LOCAL_EMPTY), true);
+        Hub_Empty(HUB_IN, y + 8.0f, HUB_CW, T(TXT_DEMO_LOCAL_EMPTY), true);
         return y + HUB_PAD * 2.0f + body;
     }
     for (i = 0; days && i < localCount; i++) {
@@ -1483,7 +1556,7 @@ static float Local_View(float y, float top) {
         if (days && (!i || SDL_strcmp(localDemos[i].day, localDemos[i - 1].day))) {
             if (Hub_Visible(ry, DEMO_DAY)) {
                 if (i) {
-                    Draw_Rect(x + 8.0f, ry + 6.0f, w - 16.0f, 1.0f, Col_Alpha(tone.ink2, 0.18f));
+                    Draw_Hair(x + 8.0f, ry + 6.0f, w - 16.0f, Col_Alpha(tone.ink2, 0.18f));
                 }
                 Demo_DayName(localDemos[i].day, day, sizeof(day));
                 Draw_Caps(FONT_HUB_SEASON, x + 8.0f, ry + DEMO_DAY * 0.5f + 4.0f, tone.ink, day, 0.78f);
@@ -1504,23 +1577,23 @@ static float Hub_DemosView(float y) {
     const hubDemos_t* ds = &hubDemos;
     const char* modeName = hubDemoMode ? hubModeName[hubDemoModes[hubDemoMode - 1]] : NULL;
     char line[128];
-    float x = HUB_IN + HUB_PAD, w = HUB_CW - HUB_PAD * 2.0f, ty, body;
+    float x = HUB_IN, w = HUB_CW, ty, body;
     bool mine = Club_On();
     int i, selected = hubDemoLocal ? 0 : !hubDemoWho[0] ? 1 : mine && !SDL_strcmp(hubDemoWho, meProfile.steamId) ? 2 : -1;
 
     if (!mine) {
-        return Local_View(y + 20.0f + 24.0f, y);
+        return Local_View(y + SEG_H + 20.0f, y);
     }
-    Hub_Tabs(BTN_HUB_SUB_0, 3, tabs, selected, HUB_IN, y + 10.0f, FONT_HUB_TAB, 0.96f, 30.0f);
+    Hub_Segments(BTN_HUB_SUB_0, 3, tabs, selected, HUB_IN, y);
     if (hubDemoLocal) {
-        return Local_View(y + 20.0f + 24.0f, y);
+        return Local_View(y + SEG_H + 20.0f, y);
     }
     modes[0] = T(TXT_HUB_ALL);
     for (i = 0; i < HUB_DEMO_MODES; i++) {
         modes[i + 1] = hubModeName[hubDemoModes[i]];
     }
-    Hub_Tabs(BTN_HUB_MODE_0, HUB_DEMO_MODES + 1, modes, hubDemoMode, HUB_IN, y + 44.0f, FONT_HUB_SEASON, 0.78f, 20.0f);
-    y += 54.0f + 24.0f;
+    Hub_Chips(BTN_HUB_MODE_0, HUB_DEMO_MODES + 1, modes, hubDemoMode, HUB_IN, y + SEG_H + 14.0f + CHIP_H * 0.5f);
+    y += SEG_H + 14.0f + CHIP_H + 20.0f;
     if (!Slot_Ready(&slotDemos) || ds->status != PRO_READY) {
         return Hub_Status(y, &slotDemos, TXT_HUB_FAILED);
     }
@@ -1532,7 +1605,7 @@ static float Hub_DemosView(float y) {
         }
         body = Hub_Empty(0.0f, 0.0f, w, line, false);
         Hub_Card(y, HUB_PAD * 2.0f + body, NULL, NULL);
-        Hub_Empty(x, y + HUB_PAD, w, line, true);
+        Hub_Empty(HUB_IN, y + 8.0f, HUB_CW, line, true);
         return y + HUB_PAD * 2.0f + body;
     }
     body = Demo_ListHeight(ds, ds->count) + (ds->pages > 1 ? 24.0f + 40.0f : 0.0f);
@@ -1559,15 +1632,15 @@ static float Hub_ProDemos(float y) {
     }
     body = Demo_ListHeight(ds, count);
     ty = Hub_Card(y, HUB_PAD * 2.0f + 24.0f + 16.0f + body, T(TXT_DEMOS), NULL) + 16.0f;
-    bw = Caps_Width(FONT_BOXBTN, T(TXT_HUB_SEE_ALL), TRACK_BUTTON) + 36.0f;
-    Hub_Button(BTN_HUB_DEMOS_ALL, HUB_IN + HUB_CW - HUB_PAD - bw, y + HUB_PAD - 8.0f, T(TXT_HUB_SEE_ALL), tone.p3, tone.p4);
+    bw = Caps_Width(FONT_HUB_SEASON, T(TXT_HUB_SEE_ALL), 0.78f) + 28.0f;
+    Hub_Chip(BTN_HUB_DEMOS_ALL, HUB_IN + HUB_CW - 14.0f - bw, y + HEAD_H * 0.5f, CHIP_H, T(TXT_HUB_SEE_ALL), false);
     Demo_List(ds, count, true, x, ty, w);
     return y + HUB_PAD * 2.0f + 24.0f + 16.0f + body;
 }
 
 static void Rank_Columns(float x, float w, bool clutch, float* col, float* width) {
-    static const float fixedCa[9] = {52.0f, 0.0f, 128.0f, 80.0f, 96.0f, 64.0f, 48.0f, 64.0f, 56.0f};
-    static const float fixed[7] = {52.0f, 0.0f, 128.0f, 80.0f, 48.0f, 64.0f, 56.0f};
+    static const float fixedCa[9] = {48.0f, 0.0f, 84.0f, 80.0f, 96.0f, 60.0f, 44.0f, 56.0f, 48.0f};
+    static const float fixed[7] = {48.0f, 0.0f, 96.0f, 88.0f, 52.0f, 64.0f, 56.0f};
     const float* f = clutch ? fixedCa : fixed;
     int n = clutch ? 9 : 7, i;
     float sum = 0.0f;
@@ -1576,8 +1649,8 @@ static void Rank_Columns(float x, float w, bool clutch, float* col, float* width
         sum += f[i];
     }
     for (i = 0; i < n; i++) {
-        width[i] = i == 1 ? w - sum - 10.0f * (float)(n - 1) : f[i];
-        col[i] = i ? col[i - 1] + width[i - 1] + 10.0f : x;
+        width[i] = i == 1 ? w - sum - 8.0f * (float)(n - 1) : f[i];
+        col[i] = i ? col[i - 1] + width[i - 1] + 8.0f : x;
     }
 }
 
@@ -1586,13 +1659,13 @@ static float Hub_RankView(float y) {
     const hubRanking_t* rk = &hubRank;
     int mode = hubRankModes[hubRankMode], labels[9], n, i, pages;
     bool clutch = mode == 0;
-    float col[9], width[9], x = HUB_IN + HUB_PAD, w = HUB_CW - HUB_PAD * 2.0f, ty, body;
+    float col[9], width[9], x = HUB_IN, w = HUB_CW, ty, body;
     char line[128], num[24];
 
     for (i = 0; i < HUB_RANK_MODES; i++) {
         modes[i] = hubModeName[hubRankModes[i]];
     }
-    Hub_Tabs(BTN_HUB_MODE_0, HUB_RANK_MODES, modes, hubRankMode, HUB_IN, y + 10.0f, FONT_HUB_TAB, 0.96f, 30.0f);
+    Hub_Chips(BTN_HUB_MODE_0, HUB_RANK_MODES, modes, hubRankMode, HUB_IN, y + 10.0f);
     y += 20.0f + 24.0f;
     if (!Slot_Ready(&slotRank) || rk->status != PRO_READY) {
         return Hub_Status(y, &slotRank, TXT_HUB_FAILED);
@@ -1601,7 +1674,7 @@ static float Hub_RankView(float y) {
         SDL_snprintf(line, sizeof(line), T(TXT_HUB_RANK_EMPTY), hubModeName[mode]);
         body = Hub_Empty(0.0f, 0.0f, w, line, false);
         Hub_Card(y, HUB_PAD * 2.0f + body, NULL, NULL);
-        Hub_Empty(x, y + HUB_PAD, w, line, true);
+        Hub_Empty(HUB_IN, y + 8.0f, HUB_CW, line, true);
         return y + HUB_PAD * 2.0f + body;
     }
     pages = (rk->total + HUB_RANK_PAGE - 1) / HUB_RANK_PAGE;
@@ -1611,7 +1684,7 @@ static float Hub_RankView(float y) {
     n = 0;
     labels[n++] = TXT_HUB_COL_RANK;
     labels[n++] = TXT_HUB_COL_PLAYER;
-    labels[n++] = TXT_HUB_COL_GAMES;
+    labels[n++] = TXT_HUB_MATCHES;
     labels[n++] = TXT_HUB_COL_WINS;
     if (clutch) {
         labels[n++] = TXT_HUB_COL_LAST;
@@ -1641,7 +1714,7 @@ static float Hub_RankView(float y) {
             slideFade = fade * (0.45f + 0.45f * hot);
         }
         if (cover) {
-            Draw_Banner(&cover->img, x, ry, w, RANK_ROW, 8.0f, (0.62f + 0.28f * hot) * cover->heat);
+            Draw_Banner(&cover->img, x, ry + 1.0f, w, RANK_ROW - 2.0f, ROW_R, (0.46f + 0.24f * hot) * cover->heat, 1.0f);
         } else {
             Hub_RowBack(x, ry, w, RANK_ROW, hot);
         }
@@ -1813,14 +1886,14 @@ static void Clan_Row(int index, float x, float y, float w, const float* col, con
 static float Hub_ClansView(float y) {
     static const char* modes[HUB_RANK_MODES];
     const hubClans_t* cs = &hubClans;
-    float col[6], width[6], x = HUB_IN + HUB_PAD, w = HUB_CW - HUB_PAD * 2.0f, ty, body;
+    float col[6], width[6], x = HUB_IN, w = HUB_CW, ty, body;
     char line[160];
     int i, order[HUB_CLAN_MAX];
 
     for (i = 0; i < HUB_RANK_MODES; i++) {
         modes[i] = hubModeName[hubRankModes[i]];
     }
-    Hub_Tabs(BTN_HUB_MODE_0, HUB_RANK_MODES, modes, hubClansMode, HUB_IN, y + 10.0f, FONT_HUB_TAB, 0.96f, 30.0f);
+    Hub_Chips(BTN_HUB_MODE_0, HUB_RANK_MODES, modes, hubClansMode, HUB_IN, y + 10.0f);
     y += 20.0f + 24.0f;
     if (!Slot_Ready(&slotClans) || cs->status != PRO_READY) {
         return Hub_Status(y, &slotClans, TXT_HUB_FAILED);
@@ -1829,7 +1902,7 @@ static float Hub_ClansView(float y) {
         SDL_snprintf(line, sizeof(line), T(TXT_CLAN_NONE_IN), Text_Upper(hubModeName[hubRankModes[hubClansMode]]));
         body = Hub_Empty(0.0f, 0.0f, w, line, false);
         Hub_Card(y, HUB_PAD * 2.0f + body, NULL, NULL);
-        Hub_Empty(x, y + HUB_PAD, w, line, true);
+        Hub_Empty(HUB_IN, y + 8.0f, HUB_CW, line, true);
         return y + HUB_PAD * 2.0f + body;
     }
     body = 28.0f + (float)cs->count * CLAN_ROW;
@@ -1882,9 +1955,9 @@ static float Clan_Header(float y) {
     ax = HUB_IN + 28.0f;
     ay = top + 16.0f - 54.0f;
     pic = Pic_Get("R:", cp->avatar[0] ? cp->avatar : CLAN_DEFAULT_URL);
-    Draw_Round(ax, ay, 176.0f, 94.0f, 8.0f, tone.p4);
+    Draw_Round(ax, ay, 176.0f, 94.0f, BUTTON_R, tone.p4);
     if (pic) {
-        Draw_RoundZoom(&pic->img, ax, ay, 176.0f, 94.0f, 8.0f, Col_Gray(1.0f, pic->heat), 1.12f);
+        Draw_RoundZoom(&pic->img, ax, ay, 176.0f, 94.0f, BUTTON_R, Col_Gray(1.0f, pic->heat), 1.12f);
     }
     tx = ax + 176.0f + 18.0f;
     bw = Caps_Width(FONT_BOXBTN, T(TXT_HUB_SITE), TRACK_BUTTON) + 36.0f;
@@ -1925,14 +1998,14 @@ static float Clan_Person(float x, float ty, float w, float h, int label, const c
     o = Hub_Tile(x, ty, w, h, T(label), Col_Mix(tone.p3, tone.p4, hot));
     pic = avatar[0] ? Pic_Get("A:", avatar) : NULL;
     if (pic) {
-        Draw_RoundImage(&pic->img, x + 18.0f, ty + o + 38.0f, 48.0f, 48.0f, 8.0f, Col_Gray(1.0f, pic->heat));
+        Draw_RoundImage(&pic->img, x + TILE_PAD, ty + o + 38.0f, 48.0f, 48.0f, BUTTON_R, Col_Gray(1.0f, pic->heat));
     } else {
-        Hub_Initial(raw, x + 18.0f, ty + o + 38.0f, 48.0f, 8.0f, FONT_HUB_RANKNAME);
+        Hub_Initial(raw, x + TILE_PAD, ty + o + 38.0f, 48.0f, BUTTON_R, FONT_HUB_RANKNAME);
     }
-    Draw_NameFit(FONT_HUB_RANKNAME, x + 18.0f, ty + o + 104.0f, tone.ink, Text_Upper(raw), 0.0f, w - 36.0f);
+    Draw_NameFit(FONT_HUB_RANKNAME, x + TILE_PAD, ty + o + 104.0f, tone.ink, Text_Upper(raw), 0.0f, w - TILE_PAD * 2.0f);
     if (haveElo) {
         SDL_snprintf(line, sizeof(line), "%d %s ELO", elo, Text_Upper(hubModeName[hubClanModes[hubClanMode]]));
-        Draw_CapsFit(FONT_HUB_LABEL, x + 18.0f, ty + o + 125.0f, tone.ink2, line, 0.84f, w - 36.0f);
+        Draw_CapsFit(FONT_HUB_LABEL, x + TILE_PAD, ty + o + 125.0f, tone.ink2, line, 0.84f, w - TILE_PAD * 2.0f);
     }
     return o;
 }
@@ -1941,23 +2014,22 @@ static float Clan_StatsCard(float y) {
     const hubClanPage_t* cp = &hubClan;
     char mode[16], line[96], sub[96];
     int losses = SDL_max(0, cp->played - cp->wins), rate = cp->played > 0 ? (int)SDL_floorf((float)cp->wins * 100.0f / (float)cp->played + 0.5f) : 0;
-    int n = cp->star >= 0 ? 5 : 4;
-    float inner = HUB_CW - HUB_PAD * 2.0f, unit = (inner - 10.0f * (float)(n - 1)) / (1.55f + (float)(n - 1)), x, w, ty, o, h = 150.0f, hot;
+    float inner = HUB_CW - HUB_PAD * 2.0f, x, w = (inner - 20.0f) / 3.0f, ty, o, h = TILE_ROW, hot;
 
     SDL_strlcpy(mode, Text_Upper(hubModeName[hubClanModes[hubClanMode]]), sizeof(mode));
-    ty = Hub_Card(y, HUB_PAD * 2.0f + 24.0f + 16.0f + h, T(TXT_HUB_STATS), mode) + 16.0f;
+    ty = Hub_Card(y, HUB_PAD * 2.0f + 24.0f + 16.0f + TILE_ROW + 10.0f + TILE_ROW_MAP, T(TXT_HUB_STATS), mode) + 16.0f;
     x = HUB_IN + HUB_PAD;
 
-    w = unit * 1.55f;
     Hub_Tile(x, ty, w, h, T(TXT_HUB_TIER), tone.p3);
-    Hub_Icon(hubTierImage[Tier_Of(cp->elo)], x + 18.0f + 28.0f, ty + 88.3f, 56.0f);
+    ty += (h - TILE_ROW_MAP) * 0.5f;
+    Hub_Icon(hubTierImage[Tier_Of(cp->elo)], x + TILE_PAD + 28.0f, ty + 88.3f, 56.0f);
     SDL_snprintf(line, sizeof(line), "%d", cp->elo);
-    Hub_Plain(FONT_HUB_FIGURE, x + 18.0f + 56.0f + 16.0f, ty + 81.0f, tone.ink, line, 0.28f);
+    Hub_Plain(FONT_HUB_FIGURE, x + TILE_PAD + 56.0f + 16.0f, ty + 81.0f, tone.ink, line, 0.28f);
     SDL_snprintf(line, sizeof(line), T(TXT_CLAN_AVG_ELO), mode);
-    Draw_CapsFit(FONT_HUB_LABEL, x + 18.0f + 56.0f + 16.0f, ty + 103.0f, tone.ink2, line, 0.84f, w - 18.0f - 56.0f - 16.0f - 18.0f);
+    Caps_Wrap(FONT_HUB_LABEL, x + TILE_PAD + 56.0f + 16.0f, ty + 103.0f, 14.7f, tone.ink2, line, 0.84f, w - TILE_PAD * 2.0f - 56.0f - 16.0f, true);
+    ty -= (h - TILE_ROW_MAP) * 0.5f;
     x += w + 10.0f;
 
-    w = unit;
     if (cp->rank > 0) {
         hot = hubLive ? heat[BTN_HUB_RANKLINK] : 0.0f;
         o = Hub_Tile(x, ty, w, h, T(TXT_CLAN_RANKING), Col_Mix(tone.p3, tone.p4, hot));
@@ -1969,20 +2041,23 @@ static float Clan_StatsCard(float y) {
         SDL_strlcpy(line, T(TXT_HUB_UNRANKED), sizeof(line));
         SDL_snprintf(sub, sizeof(sub), T(TXT_CLAN_NOT_IN), mode);
     }
-    Hub_Plain(FONT_HUB_FIGURE, x + 18.0f, ty + o + 59.3f, tone.ink, Text_Fit(FONT_HUB_FIGURE, line, w - 36.0f), 0.28f);
-    Caps_Wrap(FONT_HUB_LABEL, x + 18.0f, ty + o + 85.4f, 14.7f, tone.ink2, sub, 0.84f, w - 36.0f, true);
+    Hub_Figure(x + TILE_PAD, ty + o + 59.3f, w - TILE_PAD * 2.0f, line);
+    Caps_Wrap(FONT_HUB_LABEL, x + TILE_PAD, ty + o + 85.4f, 14.7f, tone.ink2, sub, 0.84f, w - TILE_PAD * 2.0f, true);
     x += w + 10.0f;
 
     o = Hub_Tile(x, ty, w, h, T(TXT_HUB_RECORD), tone.p3);
     SDL_snprintf(line, sizeof(line), "%d-%d", cp->wins, losses);
-    Hub_Plain(FONT_HUB_FIGURE, x + 18.0f, ty + o + 59.3f, tone.ink, Text_Fit(FONT_HUB_FIGURE, line, w - 36.0f), 0.28f);
+    Hub_Figure(x + TILE_PAD, ty + o + 59.3f, w - TILE_PAD * 2.0f, line);
     SDL_snprintf(line, sizeof(line), T(TXT_HUB_WINRATE), rate);
-    o += 14.7f * (float)(Caps_Wrap(FONT_HUB_LABEL, x + 18.0f, ty + o + 85.4f, 14.7f, tone.ink2, line, 0.84f, w - 36.0f, true) - 1);
-    Draw_Round(x + 18.0f, ty + o + 106.7f, w - 36.0f, 4.0f, 2.0f, tone.p1);
+    o += 14.7f * (float)(Caps_Wrap(FONT_HUB_LABEL, x + TILE_PAD, ty + o + 85.4f, 14.7f, tone.ink2, line, 0.84f, w - TILE_PAD * 2.0f, true) - 1);
+    Draw_Round(x + TILE_PAD, ty + o + 106.7f, w - TILE_PAD * 2.0f, 4.0f, 2.0f, tone.p1);
     if (rate > 0) {
-        Draw_Round(x + 18.0f, ty + o + 106.7f, SDL_max(4.0f, (w - 36.0f) * (float)rate / 100.0f), 4.0f, 2.0f, tone.ink);
+        Draw_Round(x + TILE_PAD, ty + o + 106.7f, SDL_max(4.0f, (w - TILE_PAD * 2.0f) * (float)rate / 100.0f), 4.0f, 2.0f, tone.ink);
     }
-    x += w + 10.0f;
+    x = HUB_IN + HUB_PAD;
+    ty += h + 10.0f;
+    h = TILE_ROW_MAP;
+    w = cp->star >= 0 ? (inner - 10.0f) * 0.5f : inner;
 
     if (cp->founder >= 0) {
         const hubMember_t* f = &cp->men[cp->founder];
@@ -1998,7 +2073,7 @@ static float Clan_StatsCard(float y) {
 
         Clan_Person(x, ty, w, h, TXT_CLAN_STAR, s->steamId, s->raw, s->avatar, s->rating, true);
     }
-    return y + HUB_PAD * 2.0f + 24.0f + 16.0f + h;
+    return y + HUB_PAD * 2.0f + 24.0f + 16.0f + TILE_ROW + 10.0f + TILE_ROW_MAP;
 }
 
 static void Roster_Columns(float x, float w, float* col, float* width) {
@@ -2072,7 +2147,7 @@ static float Clan_RosterCard(float y) {
         }
         hot = Hub_Hit(HIT_PLAYER, i, m->steamId, x, ry, w, ROSTER_ROW);
         if (cover) {
-            Draw_Banner(&cover->img, x, ry, w, ROSTER_ROW, 8.0f, (0.62f + 0.28f * hot) * cover->heat);
+            Draw_Banner(&cover->img, x, ry + 1.0f, w, ROSTER_ROW - 2.0f, ROW_R, (0.46f + 0.24f * hot) * cover->heat, 1.0f);
         } else {
             Hub_RowBack(x, ry, w, ROSTER_ROW, hot);
         }
@@ -2137,13 +2212,13 @@ static void Clan_GameRow(const hubClanGame_t* g, int index, float x, float y, fl
     Uint32 c;
     int i;
 
-    hot = Hub_Hit(HIT_MATCH, index, g->id, x, y, w, 54.0f);
-    Hub_RowBack(x, y, w, 54.0f, hot);
+    hot = Hub_Hit(HIT_MATCH, index, g->id, x, y, w, GAME_ROW);
+    Map_Row(g->map, x, y, w, GAME_ROW, hot);
     Clan_GameColumns(x + 8.0f, w - 16.0f, col);
     c = g->draw ? tone.ink2 : g->win ? COL_OK : COL_MAL;
     Hub_Center(FONT_HUB_RESULT, col[0] + 20.0f, mid, c, g->draw ? "-" : g->win ? "W" : "L");
-    Hub_Shot(g->map, col[1], mid - 20.0f, 64.0f, 40.0f, 6.0f, 1.0f);
-    Draw_CapsFit(FONT_HUB_SEASON, col[2], mid - 8.0f, tone.ink, g->server[0] ? g->server : T(TXT_CLAN_NO_SERVER), 0.4f, col[3] - col[2] - 14.0f);
+    Hub_Shot(g->map, col[1], mid - 20.0f, 64.0f, 40.0f, THUMB_R, 1.0f);
+    Draw_CapsFit(FONT_HUB_SEASON, col[2], mid - 8.0f, tone.ink, g->server[0] ? Front_Short(g->server) : T(TXT_CLAN_NO_SERVER), 0.4f, col[3] - col[2] - 14.0f);
     SDL_snprintf(line, sizeof(line), "%s - %s", Text_Upper(g->mode), Map_Title(g->map));
     Draw_CapsFit(FONT_HUB_MAPLINE, col[2], mid + 9.0f, tone.ink2, line, 0.69f, col[3] - col[2] - 14.0f);
     fx = col[3];
@@ -2182,7 +2257,7 @@ static float Clan_GamesCard(float y) {
     float col[7], x = HUB_IN + HUB_PAD, w = HUB_CW - HUB_PAD * 2.0f, ty, body;
     int i;
 
-    body = 28.0f + (float)cp->gameCount * 54.0f;
+    body = 28.0f + (float)cp->gameCount * GAME_ROW;
     ty = Hub_Card(y, HUB_PAD * 2.0f + 24.0f + 16.0f + body, T(TXT_CLAN_TOGETHER), Text_Upper(hubModeName[hubClanModes[hubClanMode]])) + 16.0f;
     Clan_GameColumns(x + 8.0f, w - 16.0f, col);
     Draw_Caps(FONT_HUB_MONO, col[2], ty + 10.0f, tone.ink2, T(TXT_HUB_COL_SERVER), 1.6f);
@@ -2190,9 +2265,9 @@ static float Clan_GamesCard(float y) {
     Draw_Caps(FONT_HUB_MONO, col[4], ty + 10.0f, tone.ink2, T(TXT_CLAN_SCORE), 1.6f);
     Draw_Caps(FONT_HUB_MONO, col[5], ty + 10.0f, tone.ink2, T(TXT_HUB_COL_DATE), 1.6f);
     for (i = 0; i < cp->gameCount; i++) {
-        float ry = ty + 28.0f + 54.0f * (float)i;
+        float ry = ty + 28.0f + GAME_ROW * (float)i;
 
-        if (Hub_Visible(ry, 54.0f)) {
+        if (Hub_Visible(ry, GAME_ROW)) {
             Clan_GameRow(&cp->games[i], i, x, ry, w);
         }
     }
@@ -2218,7 +2293,7 @@ static float Hub_ClanView(float y) {
         Draw_Para(FONT_HUB_BIO, HUB_IN + HUB_PAD, y + HUB_PAD + 24.0f + 12.0f, HUB_CW - HUB_PAD * 2.0f, 24.0f, tone.ink, cp->about);
         y += HUB_PAD * 2.0f + 24.0f + 12.0f + about + HUB_SECTION;
     }
-    Hub_Tabs(BTN_HUB_MODE_0, 5, modes, hubClanMode, HUB_IN, y + 10.0f, FONT_HUB_TAB, 0.96f, 30.0f);
+    Hub_Chips(BTN_HUB_MODE_0, 5, modes, hubClanMode, HUB_IN, y + 10.0f);
     y += 20.0f + 24.0f;
     y = Clan_StatsCard(y) + HUB_SECTION;
     y = Clan_RosterCard(y);
@@ -2233,32 +2308,6 @@ static bool Find_Match(const char* text) {
 
     Server_Name(text, plain, sizeof(plain));
     return SDL_strcasestr(plain, findText) != NULL;
-}
-
-static float Find_Field(float y) {
-    float h = 52.0f, mid = y + h * 0.5f, tx = HUB_IN + 20.0f + SEARCH_ICON + 14.0f, room = HUB_CW - (tx - HUB_IN) - 24.0f;
-    const char* shown;
-
-    Draw_Shadow(HUB_IN, y, HUB_CW, h, HUB_R, 0.3f);
-    Draw_Round(HUB_IN, y, HUB_CW, h, HUB_R, tone.p2);
-    Draw_Icon(&iconSearch, HUB_IN + 20.0f, mid - SEARCH_ICON * 0.5f, SEARCH_ICON, tone.ink2);
-    if (!findText[0]) {
-        Draw_Text(FONT_HUB_BIO, tx, Text_Mid(FONT_HUB_BIO, mid), Col_Alpha(tone.ink2, 0.8f), Text_Fit(FONT_HUB_BIO, T(TXT_SEARCH_HINT), room), -1);
-        shown = "";
-    } else {
-        shown = findText;
-        while (*shown && Text_Width(FONT_HUB_RANKNAME, shown, -1) > room - 8.0f) {
-            shown++;
-            while ((*shown & 0xC0) == 0x80) {
-                shown++;
-            }
-        }
-        Draw_Text(FONT_HUB_RANKNAME, tx, Text_Mid(FONT_HUB_RANKNAME, mid), tone.ink, shown, -1);
-    }
-    if (findTyping && (SDL_GetTicks() / 530) % 2 == 0) {
-        Draw_Rect(tx + (shown[0] ? Text_Width(FONT_HUB_RANKNAME, shown, -1) + 2.0f : 0.0f), mid - 11.0f, 2.0f, 22.0f, tone.ink);
-    }
-    return y + h + 24.0f;
 }
 
 static float Find_Me(float y) {
@@ -2279,7 +2328,8 @@ static float Hub_SearchView(float y) {
     bool players = SDL_utf8strlen(findText) >= FIND_MIN, have;
     char line[160];
 
-    y = Find_Field(y);
+    Find_Box(y - 4.0f, HUB_CW, findText, T(TXT_SEARCH_HINT));
+    y += FIND_H + 16.0f;
     if (!findText[0]) {
         return Find_Me(y);
     }
@@ -2345,11 +2395,11 @@ static float Hub_SearchView(float y) {
                 continue;
             }
             hot = Hub_Hit(HIT_SERVER, srvPick[i], s->addr, x, ry, w, RANK_ROW);
-            Hub_RowBack(x, ry, w, RANK_ROW, hot);
+            Map_Row(s->map, x, ry - 1.0f, w, RANK_ROW + 2.0f, hot);
             SDL_snprintf(line, sizeof(line), "%s   %d/%d", s->map, s->players, s->max);
             tw = Text_Width(FONT_HUB_RANKSTAT, line, -1);
             Draw_Text(FONT_HUB_RANKSTAT, x + w - 8.0f - tw, Text_Mid(FONT_HUB_RANKSTAT, mid), tone.ink2, line, -1);
-            Draw_NameFit(FONT_HUB_RANKNAME, x + 8.0f, mid, tone.ink, s->name, 0.0f, w - tw - 32.0f);
+            Draw_NameFit(FONT_HUB_RANKNAME, x + 8.0f, mid, tone.ink, Front_Short(s->name), 0.0f, w - tw - 32.0f);
         }
         y += HUB_PAD * 2.0f + body + HUB_SECTION;
     }
@@ -2357,7 +2407,7 @@ static float Hub_SearchView(float y) {
         SDL_snprintf(line, sizeof(line), T(TXT_SEARCH_NONE), findText);
         body = Hub_Empty(0.0f, 0.0f, w, line, false);
         Hub_Card(y, HUB_PAD * 2.0f + body, NULL, NULL);
-        Hub_Empty(x, y + HUB_PAD, w, line, true);
+        Hub_Empty(HUB_IN, y + 8.0f, HUB_CW, line, true);
         y += HUB_PAD * 2.0f + body;
     }
     return y;

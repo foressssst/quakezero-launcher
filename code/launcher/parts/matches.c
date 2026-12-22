@@ -90,7 +90,7 @@ static float Match_Table(float y, int team, const int* labels, int columns, cons
     ty = Hub_Card(y, HUB_PAD * 2.0f + (title ? 24.0f + 16.0f : 0.0f) + 28.0f + (float)n * rowH, title, mark);
     if (title) {
         ty += 16.0f;
-        Draw_Rect(HUB_IN + HUB_PAD + Caps_Width(FONT_HUB_SECTION, title, 0.8f) + 10.0f, y + HUB_PAD + 7.0f, 10.0f, 10.0f, team == 1 ? COL_RED : COL_BLUE);
+        Draw_Round(HUB_IN + HUB_PAD + Caps_Width(FONT_HUB_SECTION, title, 0.8f) + 10.0f, y + HEAD_H * 0.5f - 5.0f, 10.0f, 10.0f, 3.0f, team == 1 ? COL_RED : COL_BLUE);
     }
     Sort_Head(by, SORT_NAME, x + 8.0f, 0.0f, ty, 0, T(TXT_HUB_COL_PLAYER));
     for (i = 0; i < columns; i++) {
@@ -212,7 +212,7 @@ static float Match_Medals(float y, int team) {
     }
     ty = Hub_Card(y, HUB_PAD * 2.0f + (title ? 24.0f + 16.0f : 0.0f) + h, title, NULL) + (title ? 16.0f : 0.0f);
     if (title) {
-        Draw_Rect(HUB_IN + HUB_PAD + Caps_Width(FONT_HUB_SECTION, title, 0.8f) + 10.0f, y + HUB_PAD + 7.0f, 10.0f, 10.0f, team == 1 ? COL_RED : COL_BLUE);
+        Draw_Round(HUB_IN + HUB_PAD + Caps_Width(FONT_HUB_SECTION, title, 0.8f) + 10.0f, y + HEAD_H * 0.5f - 5.0f, 10.0f, 10.0f, 3.0f, team == 1 ? COL_RED : COL_BLUE);
     }
     for (k = 0; k < n; k++) {
         const hubMan_t* man = &mt->men[list[k]];
@@ -356,30 +356,6 @@ static bool Cmd_Match(const command_t* c) {
     return c->group == cmdGroup;
 }
 
-static float Cmd_Search(float y) {
-    float h = 44.0f, mid = y + h * 0.5f, tx = HUB_IN + 18.0f + SEARCH_ICON + 12.0f, room = HUB_CW - (tx - HUB_IN) - 14.0f;
-    const char* shown = cmdText;
-
-    Draw_Shadow(HUB_IN, y, HUB_CW, h, HUB_R, 0.3f);
-    Draw_Round(HUB_IN, y, HUB_CW, h, HUB_R, tone.p2);
-    Draw_Icon(&iconSearch, HUB_IN + 18.0f, mid - SEARCH_ICON * 0.5f, SEARCH_ICON, tone.ink2);
-    if (!cmdText[0]) {
-        Draw_Text(FONT_HUB_BIO, tx, Text_Mid(FONT_HUB_BIO, mid), Col_Alpha(tone.ink2, 0.8f), Text_Fit(FONT_HUB_BIO, T(TXT_CMD_FIND), room), -1);
-    } else {
-        while (*shown && Text_Width(FONT_HUB_BIO, shown, -1) > room - 8.0f) {
-            shown++;
-            while ((*shown & 0xC0) == 0x80) {
-                shown++;
-            }
-        }
-        Draw_Text(FONT_HUB_BIO, tx, Text_Mid(FONT_HUB_BIO, mid), tone.ink, shown, -1);
-    }
-    if (findTyping && (SDL_GetTicks() / 530) % 2 == 0) {
-        Draw_Rect(tx + (shown[0] ? Text_Width(FONT_HUB_BIO, shown, -1) + 2.0f : 0.0f), mid - 10.0f, 2.0f, 20.0f, tone.ink);
-    }
-    return y + h + 20.0f;
-}
-
 static float Cmd_TipHeight(const char* text, float w) {
     return SDL_max(CMD_ROW, 36.0f + Para_Height(FONT_HUB_BIO, w - 32.0f, 24.0f, text));
 }
@@ -487,27 +463,25 @@ static float Hub_CommandsView(float y) {
     for (i = 0; i < CMD_GROUPS; i++) {
         tabs[i] = T(names[i]);
     }
-    Hub_Tabs(BTN_HUB_MODE_0, CMD_GROUPS, tabs, cmdText[0] ? -1 : cmdGroup, HUB_IN, pin + 10.0f, FONT_HUB_SEASON, 0.78f, 20.0f);
-    Cmd_Search(pin + 44.0f);
+    Hub_Chips(BTN_HUB_MODE_0, CMD_GROUPS, tabs, cmdText[0] ? -1 : cmdGroup, HUB_IN, pin + 10.0f);
+    Find_Box(pin + 44.0f, HUB_CW, cmdText, T(TXT_CMD_FIND));
     return end;
 }
 
 static float Hub_MatchView(float y) {
     static const int sumLabels[8] = {TXT_HUB_COL_SCORE, TXT_HUB_COL_PERF, TXT_HUB_COL_FRAGS, TXT_HUB_COL_DEATHS, TXT_HUB_COL_DAMAGE, TXT_HUB_COL_ACC, TXT_HUB_COL_ELO, TXT_HUB_COL_DIFF};
-    static const float sumWidths[8] = {72.0f, 104.0f, 64.0f, 72.0f, 72.0f, 64.0f, 72.0f, 64.0f};
+    static const float sumWidths[8] = {62.0f, 96.0f, 52.0f, 66.0f, 56.0f, 46.0f, 48.0f, 44.0f};
     static const int gunLabels[6] = {TXT_HUB_W_RL, TXT_HUB_W_LG, TXT_HUB_W_RG, TXT_HUB_W_SG, TXT_HUB_W_MG, TXT_HUB_COL_DAMAGE};
-    static const float gunWidths[6] = {96.0f, 96.0f, 96.0f, 96.0f, 96.0f, 80.0f};
+    static const float gunWidths[6] = {86.0f, 86.0f, 86.0f, 86.0f, 86.0f, 64.0f};
     static const int flagLabels[5] = {TXT_HUB_CAPTURED, TXT_HUB_RETURNED, TXT_HUB_TOOK, TXT_HUB_DROPPED, TXT_HUB_CARRIER};
-    static const float flagWidths[5] = {96.0f, 96.0f, 96.0f, 96.0f, 144.0f};
+    static const float flagWidths[5] = {92.0f, 92.0f, 92.0f, 92.0f, 120.0f};
     static const char* subs[4];
     const hubMatch_t* mt = &hubMatch;
     char line[200];
     float cover = SDL_floorf(HUB_CW * 250.0f / 1000.0f), cx = HUB_IN + HUB_CW * 0.5f, cy, bw;
     int nsubs, team, list[HUB_MEN];
 
-    bw = Caps_Width(FONT_HUB_LINK, T(TXT_HUB_BACK), 0.6f);
-    Draw_Caps(FONT_HUB_LINK, HUB_IN, y + 8.0f, Col_Mix(tone.ink2, tone.ink, hubLive ? heat[BTN_HUB_BACK] : 0.0f), T(TXT_HUB_BACK), 0.6f);
-    Hub_Set(BTN_HUB_BACK, HUB_IN - 6.0f, y - 6.0f, bw + 12.0f, 28.0f);
+    Hub_Chip(BTN_HUB_BACK, HUB_IN, y + 8.0f, CHIP_H, T(TXT_HUB_BACK), false);
     y += 32.0f;
     if (!Slot_Ready(&slotMatch) || mt->status != PRO_READY) {
         return Hub_Status(y, &slotMatch, TXT_HUB_FAILED);
@@ -517,7 +491,7 @@ static float Hub_MatchView(float y) {
         int why = !SDL_strcmp(mt->why, "aborted") ? TXT_HUB_WHY_ABORTED : !SDL_strcmp(mt->why, "few") ? TXT_HUB_WHY_FEW : !SDL_strcmp(mt->why, "short") ? TXT_HUB_WHY_SHORT : TXT_HUB_WHY_RATED;
         float tw = Text_Width(FONT_HUB_GLOBEB, T(TXT_HUB_NOT_RATED), -1);
 
-        Draw_Round(HUB_IN, y, HUB_CW, 40.0f, 8.0f, tone.p2);
+        Draw_Round(HUB_IN, y, HUB_CW, 40.0f, BUTTON_R, tone.p2);
         Hub_Plain(FONT_HUB_GLOBEB, HUB_IN + 16.0f, y + 20.0f, tone.ink, T(TXT_HUB_NOT_RATED), 0.0f);
         Hub_Plain(FONT_HUB_GLOBE, HUB_IN + 16.0f + tw, y + 20.0f, tone.ink2, T(why), 0.0f);
         y += 40.0f + 16.0f;
@@ -568,8 +542,8 @@ static float Hub_MatchView(float y) {
     if (hubSub >= nsubs) {
         hubSub = SUB_SUMMARY;
     }
-    Hub_Tabs(BTN_HUB_SUB_0, nsubs, subs, hubSub, HUB_IN, y + 10.0f, FONT_HUB_TAB, 0.96f, 30.0f);
-    y += 20.0f + 24.0f;
+    Hub_Segments(BTN_HUB_SUB_0, nsubs, subs, hubSub, HUB_IN, y);
+    y += SEG_H + 20.0f;
     for (team = mt->teams ? 1 : 0; team <= (mt->teams ? 2 : 0); team++) {
         if (hubSub == SUB_SUMMARY) {
             y = Match_Table(y, team, sumLabels, 8, sumWidths, SUB_SUMMARY) + HUB_SECTION;

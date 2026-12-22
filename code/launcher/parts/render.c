@@ -246,13 +246,19 @@ static bool Font_Bake(font_t* font, const stbtt_fontinfo* info, float pixels, bo
     return alpha && Font_Upload(font, alpha, h);
 }
 
-static const float fontSizes[FONT_COUNT] = {19.0f, 19.0f, 20.0f, 18.0f, 18.0f, 17.0f, 38.0f, 15.0f, 16.0f, 18.0f,
-                                            17.0f, 11.0f, 12.5f, 13.0f, 11.0f, 14.0f, 10.0f, 14.0f, 12.0f, 11.0f, 12.0f,
-                                         14.0f, 30.0f, 14.0f, 12.0f, 16.0f, 13.0f, 20.0f, 12.0f, 10.5f, 28.0f, 15.0f, 10.0f, 11.0f, 13.0f, 15.0f, 11.5f, 10.0f, 26.0f, 14.0f, 14.0f, 12.0f, 10.0f, 12.0f, 13.0f, 13.0f, 14.875f, 14.875f, 11.0f, 13.0f, 68.0f, 40.0f};
-static const int fontFaces[FONT_COUNT] = {FACE_DISPLAY, FACE_DISPLAY, FACE_DISPLAY, FACE_BOLD,    FACE_TEXT,    FACE_TEXT,    FACE_DISPLAY,
-                                         FACE_TEXT,    FACE_BOLD,    FACE_DISPLAY, FACE_DISPLAY, FACE_DISPLAY, FACE_STRONG,  FACE_STRONG,
-                                         FACE_STRONG,  FACE_REGULAR, FACE_MEDIUM,  FACE_DISPLAY, FACE_REGULAR, FACE_DISPLAY, FACE_DISPLAY,
-                                        FACE_DISPLAY, FACE_STRONG, FACE_STRONG, FACE_DISPLAY, FACE_STRONG, FACE_STRONG, FACE_DISPLAY, FACE_STRONG, FACE_STRONG, FACE_STRONG, FACE_TEXT, FACE_TEXT, FACE_STRONG, FACE_TEXT, FACE_STRONG, FACE_DISPLAY, FACE_MEDIUM, FACE_DISPLAY, FACE_TEXT, FACE_BOLD, FACE_DISPLAY, FACE_DISPLAY, FACE_TEXT, FACE_BOLD, FACE_DISPLAY, FACE_REGULAR, FACE_DISPLAY, FACE_REGULAR, FACE_DISPLAY, FACE_STRONG, FACE_STRONG};
+static const float fontSizes[FONT_COUNT] = {
+    19.0f, 19.0f, 20.0f, 18.0f, 18.0f, 17.0f, 38.0f, 28.0f, 15.0f, 16.0f, 18.0f, 17.0f, 11.0f, 54.0f, 12.5f, 13.0f, 11.0f, 14.0f, 10.0f, 14.0f,
+    12.0f, 11.0f, 12.0f, 14.0f, 30.0f, 14.0f, 12.0f, 13.0f, 20.0f, 12.0f, 10.5f, 28.0f, 15.0f, 10.0f, 11.0f, 13.0f, 15.0f, 11.5f, 10.0f,
+    26.0f, 14.0f, 14.0f, 12.0f, 10.0f, 12.0f, 13.0f, 14.875f, 14.875f, 11.0f, 13.0f, 68.0f, 40.0f
+};
+static const int fontFaces[FONT_COUNT] = {
+    FACE_DISPLAY, FACE_DISPLAY, FACE_DISPLAY, FACE_BOLD, FACE_TEXT, FACE_TEXT, FACE_DISPLAY, FACE_DISPLAY, FACE_TEXT, FACE_BOLD,
+    FACE_DISPLAY, FACE_DISPLAY, FACE_DISPLAY, FACE_DISPLAY, FACE_STRONG, FACE_STRONG, FACE_STRONG, FACE_REGULAR, FACE_MEDIUM, FACE_DISPLAY,
+    FACE_REGULAR, FACE_DISPLAY, FACE_DISPLAY, FACE_DISPLAY, FACE_STRONG, FACE_STRONG, FACE_DISPLAY, FACE_STRONG, FACE_DISPLAY,
+    FACE_STRONG, FACE_STRONG, FACE_STRONG, FACE_TEXT, FACE_TEXT, FACE_STRONG, FACE_TEXT, FACE_STRONG, FACE_DISPLAY, FACE_MEDIUM,
+    FACE_DISPLAY, FACE_TEXT, FACE_BOLD, FACE_DISPLAY, FACE_DISPLAY, FACE_TEXT, FACE_BOLD, FACE_REGULAR, FACE_DISPLAY, FACE_REGULAR,
+    FACE_DISPLAY, FACE_STRONG, FACE_STRONG
+};
 
 static void Fonts_Load(void) {
     static const unsigned char* const data[FACE_COUNT] = {launcherFontText,    launcherFontBold,   launcherFontDisplay,
@@ -728,6 +734,54 @@ static void Image_Make(image_t* image, unsigned char* rgba, int w, int h, float 
     }
 }
 
+static void Pixels_Smear(unsigned char* p, int count, int stride) {
+    unsigned char last[3], here[3];
+    int i, c;
+
+    memcpy(last, p, 3);
+    for (i = 0; i < count; i++) {
+        const unsigned char* next = p + (size_t)SDL_min(i + 1, count - 1) * stride;
+        unsigned char* at = p + (size_t)i * stride;
+
+        memcpy(here, at, 3);
+        for (c = 0; c < 3; c++) {
+            at[c] = (unsigned char)((last[c] + here[c] * 2 + next[c]) / 4);
+        }
+        memcpy(last, here, 3);
+    }
+}
+
+static void Image_Soft(image_t* image, unsigned char* rgba, int w, int h) {
+    unsigned long long light = 0;
+    int i, n;
+
+    while (w >= SOFT_W * 2 || h >= SOFT_W * 2) {
+        Pixels_Halve(rgba, &w, &h);
+    }
+    if (w < 2 || h < 2) {
+        return;
+    }
+    for (i = 0; i < h; i++) {
+        Pixels_Smear(rgba + (size_t)i * w * 4, w, 4);
+    }
+    for (i = 0; i < w; i++) {
+        Pixels_Smear(rgba + (size_t)i * 4, h, w * 4);
+    }
+    n = w * h;
+    for (i = 0; i < n; i++) {
+        light += (rgba[i * 4] * 3u + rgba[i * 4 + 1] * 6u + rgba[i * 4 + 2]) / 10u;
+    }
+    light = SDL_max(light / (unsigned)n, SOFT_LIGHT);
+    for (i = 0; i < n * 4; i++) {
+        if (i % 4 != 3) {
+            unsigned c = (unsigned)(rgba[i] * SOFT_LIGHT / light);
+
+            rgba[i] = (unsigned char)(c * SOFT_PEAK / (c + SOFT_PEAK));
+        }
+    }
+    Image_Make(image, rgba, w, h, (float)w);
+}
+
 static void Image_FromJpeg(image_t* image, const unsigned char* file, size_t size, const float* box) {
     int outW = (int)(SDL_roundf((box[0] + box[2]) * uiScale) - SDL_roundf(box[0] * uiScale));
     int outH = (int)(SDL_roundf((box[1] + box[3]) * uiScale) - SDL_roundf(box[1] * uiScale));
@@ -786,27 +840,6 @@ static void Image_LoadHero(void) {
     if (!hero.tex) {
         Image_FromJpeg(&hero, launcherArt, sizeof(launcherArt), artBox);
     }
-}
-
-static void Image_Vignette(void) {
-    unsigned char* rgba = malloc(VIG_W * VIG_H * 4);
-    int x, y;
-
-    if (!rgba) {
-        return;
-    }
-    for (y = 0; y < VIG_H; y++) {
-        for (x = 0; x < VIG_W; x++) {
-            float u = ((float)x + 0.5f) / (float)VIG_W * 2.0f - 1.0f, v = ((float)y + 0.5f) / (float)VIG_H * 2.0f - 1.0f;
-            float t = SDL_clamp((SDL_sqrtf((u * u + v * v) * 0.5f) - 0.25f) / 0.75f, 0.0f, 1.0f);
-            unsigned char* p = rgba + (y * VIG_W + x) * 4;
-
-            p[0] = p[1] = p[2] = 0;
-            p[3] = (unsigned char)(255.0f * (VIG_BASE + VIG_EDGE * t * t * (3.0f - 2.0f * t)) + 0.5f);
-        }
-    }
-    Image_Make(&shade, rgba, VIG_W, VIG_H, UI_W);
-    free(rgba);
 }
 
 static void Image_FromPng(image_t* image, const unsigned char* data, unsigned int size, float target) {
@@ -964,17 +997,17 @@ static void Draw_Color(Uint32 rgba) {
 }
 
 static Uint32 Col_Fade(Uint32 rgba) {
-    float a = slideFade * xfA;
+    float a = slideFade;
 
     return a >= 1.0f ? rgba : (rgba & 0xFFFFFF00u) | (Uint32)((float)(rgba & 255) * a + 0.5f);
 }
 
 static float Px_X(float x) {
-    return (x + slideX + xfX + (x - xfCX) * (xfS - 1.0f)) * uiScale;
+    return (x + slideX) * uiScale;
 }
 
 static float Px_Y(float y) {
-    return (y + xfY + (y - xfCY) * (xfS - 1.0f)) * uiScale;
+    return y * uiScale;
 }
 
 static float Anim_Since(Uint64 at) {
@@ -983,76 +1016,6 @@ static float Anim_Since(Uint64 at) {
 
 static Uint64 Anim_Now(void) {
     return SDL_max(SDL_GetTicks(), 1);
-}
-
-static float Press_Scale(int index) {
-    float depth = SDL_clamp(10.0f / SDL_max(buttons[index].w, 1.0f), 0.015f, 0.06f), t = Anim_Since(pressAt[index]);
-
-    if (t < 0.07f) {
-        return 1.0f - depth * t / 0.07f;
-    }
-    t = (t - 0.07f) / 0.5f;
-    if (t >= 1.0f) {
-        return 1.0f;
-    }
-    return 1.0f - depth * SDL_powf(2.0f, -10.0f * t) * SDL_cosf(t * 3.0f * SDL_PI_F);
-}
-
-static float Shake_Offset(int index) {
-    float t = Anim_Since(shakeAt[index]);
-
-    return t < 0.4f ? 7.0f * (1.0f - t / 0.4f) * SDL_sinf(t * 70.0f) : 0.0f;
-}
-
-static float Wave_Progress(const wave_t* w, float y) {
-    float delay = SDL_clamp((y - w->top) / 44.0f, 0.0f, 12.0f) * 0.03f;
-
-    return SDL_clamp((Anim_Since(w->at) - delay) / 0.28f, 0.0f, 1.0f);
-}
-
-static void Xf_Pick(float x, float y, float w, float h) {
-    int i;
-
-    xfS = 1.0f;
-    xfX = 0.0f;
-    xfY = 0.0f;
-    xfA = 1.0f;
-    if (waveNow) {
-        float p = 1.0f - Wave_Progress(waveNow, y);
-
-        xfA = 1.0f - p * p * p;
-        xfY = p * p * p * 14.0f;
-    }
-    for (i = 0; i < animCount; i++) {
-        const button_t* b = &buttons[animIndex[i]];
-
-        if (x >= b->x - 1.0f && y >= b->y - 1.0f && x + w <= b->x + b->w + 1.0f && y + h <= b->y + b->h + 1.0f) {
-            xfS = Press_Scale(animIndex[i]);
-            xfX = Shake_Offset(animIndex[i]);
-            xfCX = b->x + b->w * 0.5f;
-            xfCY = b->y + b->h * 0.5f;
-            return;
-        }
-    }
-}
-
-static bool Anim_Update(void) {
-    Uint64 now = SDL_GetTicks();
-    int i;
-
-    animCount = 0;
-    for (i = 0; i < BTN_COUNT; i++) {
-        if (pressAt[i] && now - pressAt[i] >= 600) {
-            pressAt[i] = 0;
-        }
-        if (shakeAt[i] && now - shakeAt[i] >= 400) {
-            shakeAt[i] = 0;
-        }
-        if ((pressAt[i] || shakeAt[i]) && animCount < ANIM_MAX) {
-            animIndex[animCount++] = i;
-        }
-    }
-    return animCount > 0 || Anim_Since(waveHub.at) < 0.7f || Anim_Since(waveSide.at) < 0.7f || now < rollUntil;
 }
 
 static float Roll_Get(const char* key, float goal, bool fromZero) {
@@ -1143,7 +1106,6 @@ static bool Toast_Update(float dt) {
 static void Draw_Rect(float x, float y, float w, float h, Uint32 rgba) {
     SDL_FRect r;
 
-    Xf_Pick(x, y, w, h);
     rgba = Col_Fade(rgba);
     r.x = SDL_roundf(Px_X(x));
     r.y = SDL_roundf(Px_Y(y));
@@ -1151,6 +1113,10 @@ static void Draw_Rect(float x, float y, float w, float h, Uint32 rgba) {
     r.h = SDL_roundf(Px_Y(y + h)) - r.y;
     Draw_Color(rgba);
     SDL_RenderFillRect(renderer, &r);
+}
+
+static void Draw_Hair(float x, float y, float w, Uint32 rgba) {
+    Draw_Rect(x, SDL_floorf(y * uiScale) / uiScale, w, SDL_max(1.0f, SDL_floorf(uiScale)) / uiScale, rgba);
 }
 
 static Uint32 Col_Mix(Uint32 a, Uint32 b, float t) {
@@ -1175,12 +1141,11 @@ static void Shape_Make(shape_t* s, float x, float y, float w, float h, float rad
     float nx[SHAPE_MAX], ny[SHAPE_MAX];
     int steps, corner, i;
 
-    Xf_Pick(x, y, w, h);
     x0 = SDL_roundf(Px_X(x));
     y0 = SDL_roundf(Px_Y(y));
     x1 = SDL_roundf(Px_X(x + w));
     y1 = SDL_roundf(Px_Y(y + h));
-    r = SDL_min(radius * xfS * uiScale, SDL_min(x1 - x0, y1 - y0) * 0.5f);
+    r = SDL_min(radius * uiScale, SDL_min(x1 - x0, y1 - y0) * 0.5f);
 
     if (r < 1.0f) {
         r = 0.0f;
@@ -1279,7 +1244,6 @@ static void Draw_Round(float x, float y, float w, float h, float radius, Uint32 
     shape_t s;
     mesh_t m;
 
-    Xf_Pick(x, y, w, h);
     rgba = Col_Fade(rgba);
     if (w <= 0.0f || h <= 0.0f || !(rgba & 255)) {
         return;
@@ -1293,7 +1257,6 @@ static void Draw_RoundLine(float x, float y, float w, float h, float radius, Uin
     shape_t s;
     mesh_t m;
 
-    Xf_Pick(x, y, w, h);
     rgba = Col_Fade(rgba);
     if (w <= 0.0f || h <= 0.0f || !(rgba & 255)) {
         return;
@@ -1325,8 +1288,7 @@ static void Draw_ImageAt(const image_t* image, float x, float y, float w, float 
         src.x = 0.0f;
         src.y = ((float)image->h - src.h) * 0.5f;
     }
-    Xf_Pick(x, y, w, h);
-    alpha *= slideFade * xfA;
+    alpha *= slideFade;
     if (snap) {
         dst.x = SDL_roundf(Px_X(x));
         dst.y = SDL_roundf(Px_Y(y));
@@ -1346,13 +1308,12 @@ static void Draw_Image(const image_t* image, float x, float y, float w, float h,
     Draw_ImageAt(image, x, y, w, h, alpha, true);
 }
 
-static void Draw_RoundZoom(const image_t* image, float x, float y, float w, float h, float radius, Uint32 rgba, float zoom) {
+static void Draw_RoundCrop(const image_t* image, float x, float y, float w, float h, float radius, Uint32 rgba, float zoom, float anchor) {
     shape_t s;
     mesh_t m;
     float want, have, u0 = 0.0f, v0 = 0.0f, uw = 1.0f, vh = 1.0f, x0, y0, x1, y1;
     int i;
 
-    Xf_Pick(x, y, w, h);
     rgba = Col_Fade(rgba);
     if (!image->tex || w <= 0.0f || h <= 0.0f || !(rgba & 255)) {
         return;
@@ -1364,7 +1325,7 @@ static void Draw_RoundZoom(const image_t* image, float x, float y, float w, floa
         u0 = (1.0f - uw) * 0.5f;
     } else {
         vh = have / want;
-        v0 = (1.0f - vh) * 0.5f;
+        v0 = (1.0f - vh) * anchor;
     }
     u0 += uw * (1.0f - 1.0f / zoom) * 0.5f;
     v0 += vh * (1.0f - 1.0f / zoom) * 0.5f;
@@ -1386,6 +1347,40 @@ static void Draw_RoundZoom(const image_t* image, float x, float y, float w, floa
     SDL_RenderGeometry(renderer, image->tex, m.v, m.nv, m.idx, m.ni);
 }
 
+static void Draw_Shade(float x, float y, float w, float h, float from, float to, bool down) {
+    SDL_Vertex v[(SHADE_STEPS + 1) * 2];
+    int idx[SHADE_STEPS * 6], i, k;
+
+    for (i = 0; i <= SHADE_STEPS; i++) {
+        float u = (float)i / SHADE_STEPS, a = (from + (to - from) * u * u * (3.0f - 2.0f * u)) * slideFade;
+
+        for (k = 0; k < 2; k++) {
+            SDL_Vertex* q = &v[i * 2 + k];
+
+            q->position.x = Px_X(x + (down ? w * (float)k : w * u));
+            q->position.y = Px_Y(y + (down ? h * u : h * (float)k));
+            q->color.r = q->color.g = q->color.b = SHADE_INK;
+            q->color.a = a;
+            q->tex_coord.x = q->tex_coord.y = 0.0f;
+        }
+        if (i < SHADE_STEPS) {
+            int* t = &idx[i * 6];
+
+            t[0] = i * 2;
+            t[1] = i * 2 + 1;
+            t[2] = i * 2 + 2;
+            t[3] = i * 2 + 1;
+            t[4] = i * 2 + 3;
+            t[5] = i * 2 + 2;
+        }
+    }
+    SDL_RenderGeometry(renderer, NULL, v, (SHADE_STEPS + 1) * 2, idx, SHADE_STEPS * 6);
+}
+
+static void Draw_RoundZoom(const image_t* image, float x, float y, float w, float h, float radius, Uint32 rgba, float zoom) {
+    Draw_RoundCrop(image, x, y, w, h, radius, rgba, zoom, 0.5f);
+}
+
 static void Draw_RoundImage(const image_t* image, float x, float y, float w, float h, float radius, Uint32 rgba) {
     Draw_RoundZoom(image, x, y, w, h, radius, rgba, 1.0f);
 }
@@ -1399,24 +1394,23 @@ static void Banner_Point(SDL_Vertex* v, float px, float py, const float* box, co
     v->tex_coord.y = uv[1] + (py - box[1]) / box[3] * uv[3];
 }
 
-static void Draw_Banner(const image_t* image, float x, float y, float w, float h, float radius, float alpha) {
-    const float box[4] = {x, y, w, h};
+static void Draw_Banner(const image_t* image, float x, float y, float w, float h, float radius, float alpha, float span) {
+    const float box[4] = {x, y, w * span, h};
     const float solid = x + w * 0.22f, gone = x + w * 0.64f;
     float uv[4] = {0.0f, 0.0f, 1.0f, 1.0f}, have;
     SDL_Vertex v[24];
     int idx[64], nv = 1, ni = 0, i, steps = 5;
 
-    Xf_Pick(x, y, w, h);
-    alpha *= slideFade * xfA;
+    alpha *= slideFade;
     if (!image->tex || w <= 0.0f || h <= 0.0f || alpha <= 0.0f) {
         return;
     }
     have = (float)image->w / (float)image->h;
-    if (have > w / h) {
-        uv[2] = w / h / have;
+    if (have > w * span / h) {
+        uv[2] = w * span / h / have;
         uv[0] = (1.0f - uv[2]) * 0.5f;
     } else {
-        uv[3] = have / (w / h);
+        uv[3] = have / (w * span / h);
         uv[1] = (1.0f - uv[3]) * 0.3f;
     }
     radius = SDL_min(radius, h * 0.5f);
@@ -1460,12 +1454,11 @@ static void Draw_Spin(const image_t* image, float x, float y, float angle, Uint3
     if (!image->tex) {
         return;
     }
-    Xf_Pick(x, y, (float)image->w / uiScale, (float)image->h / uiScale);
     rgba = Col_Fade(rgba);
     dst.x = SDL_roundf(Px_X(x));
     dst.y = SDL_roundf(Px_Y(y));
-    dst.w = (float)image->w * xfS;
-    dst.h = (float)image->h * xfS;
+    dst.w = (float)image->w;
+    dst.h = (float)image->h;
     SDL_SetTextureColorMod(image->tex, (Uint8)(rgba >> 24), (Uint8)(rgba >> 16), (Uint8)(rgba >> 8));
     SDL_SetTextureAlphaMod(image->tex, (Uint8)rgba);
     SDL_RenderTextureRotated(renderer, image->tex, NULL, &dst, angle, NULL, SDL_FLIP_NONE);
@@ -1477,7 +1470,6 @@ static void Draw_Icon(const image_t* image, float x, float y, float size, Uint32
     if (!image->tex) {
         return;
     }
-    Xf_Pick(x, y, size, size);
     rgba = Col_Fade(rgba);
     dst.x = SDL_roundf(Px_X(x));
     dst.y = SDL_roundf(Px_Y(y));

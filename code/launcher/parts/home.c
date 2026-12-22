@@ -3,108 +3,6 @@ static void Draw_Page(void) {
     SDL_RenderClear(renderer);
 }
 
-static void Draw_Hero(const image_t* image, float alpha) {
-    const float* box = artBox;
-
-    Draw_ImageAt(image, box[0] - ART_PAD + artX, box[1] - ART_PAD + artY, box[2] + ART_PAD * 2.0f, box[3] + ART_PAD * 2.0f, alpha, false);
-}
-
-static void Draw_Fall(float top, float bottom, float from, float to) {
-    SDL_Vertex v[(FALL_STEPS + 1) * 2];
-    int idx[FALL_STEPS * 6], i;
-
-    SDL_zeroa(v);
-    for (i = 0; i <= FALL_STEPS; i++) {
-        float t = (float)i / (float)FALL_STEPS, y = Px_Y(top + (bottom - top) * t);
-        SDL_FColor c = { 0.0f, 0.0f, 0.0f, from + (to - from) * t * t * (3.0f - 2.0f * t) };
-
-        v[i * 2].position.x = Px_X(0.0f);
-        v[i * 2 + 1].position.x = Px_X(UI_W);
-        v[i * 2].position.y = v[i * 2 + 1].position.y = y;
-        v[i * 2].color = v[i * 2 + 1].color = c;
-    }
-    for (i = 0; i < FALL_STEPS; i++) {
-        int* q = idx + i * 6;
-
-        q[0] = i * 2;
-        q[1] = i * 2 + 1;
-        q[2] = i * 2 + 2;
-        q[3] = i * 2 + 1;
-        q[4] = i * 2 + 3;
-        q[5] = i * 2 + 2;
-    }
-    SDL_RenderGeometry(renderer, NULL, v, (FALL_STEPS + 1) * 2, idx, FALL_STEPS * 6);
-}
-
-static void Draw_Art(void) {
-    if (hero.tex) {
-        Draw_Hero(&hero, 1.0f);
-        Draw_Fall(0.0f, FALL_H, FALL_A, 0.0f);
-        Draw_Fall(SINK_TOP, SINK_BOTTOM, 0.0f, 1.0f);
-        Draw_Rect(0.0f, SINK_BOTTOM, UI_W, UI_H - SINK_BOTTOM, COL_BLACK);
-    }
-}
-
-static SDL_Texture* Blur_Step(SDL_Texture* from, int w, int h) {
-    SDL_Texture* to = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, w, h);
-
-    if (to && SDL_SetRenderTarget(renderer, to)) {
-        SDL_SetTextureScaleMode(to, SDL_SCALEMODE_LINEAR);
-        SDL_SetTextureBlendMode(to, SDL_BLENDMODE_NONE);
-        SDL_RenderTexture(renderer, from, NULL, NULL);
-        return to;
-    }
-    if (to) {
-        SDL_DestroyTexture(to);
-    }
-    return NULL;
-}
-
-static void Art_Blur(void) {
-    SDL_BlendMode mode = SDL_BLENDMODE_BLEND;
-    SDL_Texture* cur;
-    int w, h, i;
-
-    if (heroSoft.tex) {
-        SDL_DestroyTexture(heroSoft.tex);
-        heroSoft.tex = NULL;
-    }
-    if (!hero.tex) {
-        return;
-    }
-    SDL_GetTextureBlendMode(hero.tex, &mode);
-    SDL_SetTextureBlendMode(hero.tex, SDL_BLENDMODE_NONE);
-    SDL_SetTextureAlphaMod(hero.tex, 255);
-    cur = hero.tex;
-    w = hero.w;
-    h = hero.h;
-    for (i = 0; i < 5 && cur; i++) {
-        SDL_Texture* next;
-
-        w = SDL_max(w / 2, 1);
-        h = SDL_max(h / 2, 1);
-        next = Blur_Step(cur, w, h);
-        if (cur != hero.tex) {
-            SDL_DestroyTexture(cur);
-        }
-        cur = next;
-    }
-    if (cur) {
-        SDL_Texture* up = Blur_Step(cur, w * 4, h * 4);
-
-        SDL_DestroyTexture(cur);
-        cur = up;
-    }
-    SDL_SetRenderTarget(renderer, NULL);
-    SDL_SetTextureBlendMode(hero.tex, mode);
-    if (cur) {
-        SDL_SetTextureBlendMode(cur, SDL_BLENDMODE_BLEND);
-        heroSoft.tex = cur;
-        heroSoft.w = w * 4;
-        heroSoft.h = h * 4;
-    }
-}
-
 static void Draw_Shadow(float x, float y, float w, float h, float radius, float alpha) {
     int i;
 
@@ -197,7 +95,7 @@ static int lightsSegs, lightsCount;
 static bool lightsVaried;
 
 static void Lights_Vary(void) {
-    float x = COL_LEFT + BAR_R, end = COL_LEFT + COL_WIDE - BAR_R, y = 0.0f, at;
+    float x = 0.0f, end = UI_W, y = 0.0f, at;
     int s;
 
     lightsSegs = lightsCount = 0;
@@ -218,7 +116,7 @@ static void Lights_Vary(void) {
         x = x1;
         y = y1;
     }
-    for (at = COL_LEFT + BAR_R + 8.0f + SDL_randf() * 10.0f; at < end - 6.0f && lightsCount < (int)SDL_arraysize(lightsAt); at += 30.0f + SDL_randf() * 8.0f) {
+    for (at = 14.0f + SDL_randf() * 10.0f; at < end - 6.0f && lightsCount < (int)SDL_arraysize(lightsAt); at += 30.0f + SDL_randf() * 8.0f) {
         for (s = 0; s < lightsSegs; s++) {
             const float* g = lightsSeg[s];
             float u, w;
@@ -432,11 +330,10 @@ static void Draw_Snow(int id, float x, float y, float w, float seed) {
     float alpha;
     int n, i, k, pass, nv = 0, ni = 0;
 
-    if (!Season_On() || w < PANEL_R * 3.0f) {
+    if (!Season_On() || id >= SNOW_SURFACES || w < PANEL_R * 3.0f) {
         return;
     }
-    Xf_Pick(x, y - 12.0f, w, 24.0f);
-    alpha = slideFade * xfA;
+    alpha = slideFade;
     if (alpha <= 0.0f) {
         return;
     }
@@ -494,7 +391,6 @@ static void Draw_Lights(void) {
         Lights_Vary();
     }
     slideFade = keep * (1.0f - hubHeat);
-    Xf_Pick(COL_LEFT, 0.0f, COL_WIDE, BAR_H);
     for (s = 0; s < lightsSegs; s++) {
         const float* g = lightsSeg[s];
         SDL_Vertex v[4 * 17];
@@ -504,7 +400,7 @@ static void Draw_Lights(void) {
         for (j = 0; j <= 16; j++) {
             static const float off[4] = {1.6f, 0.8f, -0.8f, -1.6f};
             float u = (float)j / 16.0f, w = 1.0f - u;
-            float px = g[0] + (g[2] - g[0]) * u, py = BAR_H + 1.0f + w * w * g[1] + 2.0f * w * u * g[4] + u * u * g[3];
+            float px = g[0] + (g[2] - g[0]) * u, py = LIGHTS_Y + w * w * g[1] + 2.0f * w * u * g[4] + u * u * g[3];
             float slope = (2.0f * w * (g[4] - g[1]) + 2.0f * u * (g[3] - g[4])) / (g[2] - g[0]), len = SDL_sqrtf(1.0f + slope * slope);
             int k;
 
@@ -533,7 +429,7 @@ static void Draw_Lights(void) {
         SDL_RenderGeometry(renderer, NULL, v, 68, idx, ni);
     }
     for (i = 0; i < lightsCount; i++) {
-        Lights_Bulb(lightsAt[i][0], BAR_H + 1.0f + lightsAt[i][1], i);
+        Lights_Bulb(lightsAt[i][0], LIGHTS_Y + lightsAt[i][1], i);
     }
     slideFade = keep;
 }
@@ -545,16 +441,16 @@ static void Draw_Sheet(float x, float y, float w, float h, Uint32 fill) {
     Draw_Round(x, y, w, h, PANEL_R, fill);
 }
 
+static void Draw_Dialog(float x, float y, float w, float h) {
+    Draw_Shadow(x, y, w, h, BOX_R, 1.0f);
+    Draw_Round(x - 1.0f, y - 1.0f, w + 2.0f, h + 2.0f, BOX_R + 1.0f, COL_P3);
+    Draw_Round(x, y, w, h, BOX_R, COL_P1);
+}
+
 static void Draw_Strip(float x, float y, float w, Uint32 fill) {
     Draw_Round(x, y, w, HEAD_H, PANEL_R, fill);
     Draw_Rect(x, y + HEAD_H - PANEL_R, w, PANEL_R, fill);
-    Draw_Rect(x, y + HEAD_H - 1.0f, w, 2.0f, COL_P4);
-}
-
-static void Draw_Bar(void) {
-    Draw_Shadow(COL_LEFT, -BAR_R, COL_WIDE, BAR_H + BAR_R, BAR_R, 1.0f);
-    Draw_Round(COL_LEFT - 1.0f, -BAR_R, COL_WIDE + 2.0f, BAR_H + BAR_R + 1.0f, BAR_R + 1.0f, COL_RING);
-    Draw_Round(COL_LEFT, -BAR_R, COL_WIDE, BAR_H + BAR_R, BAR_R, COL_P1);
+    Draw_Hair(x, y + HEAD_H - 1.0f, w, COL_RING);
 }
 
 static void Draw_Panel(void) {
@@ -579,7 +475,7 @@ static void Draw_Caps(int fontIndex, float x, float mid, Uint32 rgba, const char
 }
 
 static void Draw_Label(float x, float width, Uint32 rgba, const char* text) {
-    textTrack = TRACK_HEAD;
+    textTrack = Caps_Width(FONT_PANEL, text, TRACK_HEAD) > width ? 0.5f : TRACK_HEAD;
     Draw_Text(FONT_PANEL, x, Text_Mid(FONT_PANEL, PANEL_Y + HEAD_H * 0.5f), rgba, Text_Fit(FONT_PANEL, Text_Upper(text), width), -1);
     textTrack = 0.0f;
 }
@@ -592,7 +488,6 @@ static void Draw_Cane(float x, float y, float w, float h) {
     if (had) {
         SDL_GetRenderClipRect(renderer, &keep);
     }
-    Xf_Pick(x, y, w, h);
     clip.x = (int)SDL_ceilf(Px_X(x + 1.0f));
     clip.y = (int)SDL_floorf(Px_Y(y));
     clip.w = (int)SDL_floorf(Px_X(x + w - 1.0f)) - clip.x;
@@ -604,23 +499,24 @@ static void Draw_Cane(float x, float y, float w, float h) {
         float px[4] = {s, s + 6.0f, s + 6.0f - h, s - h}, py[4] = {y, y, y + h, y + h};
 
         for (i = 0; i < 4; i++) {
-            Cap_Point(&v[i], px[i], py[i], COL_RED, slideFade * xfA);
+            Cap_Point(&v[i], px[i], py[i], COL_RED, slideFade);
         }
         SDL_RenderGeometry(renderer, NULL, v, 4, order, 6);
     }
     SDL_SetRenderClipRect(renderer, had ? &keep : NULL);
 }
 
-static float Draw_Big(int index, const char* text, bool ready, float done, const char* work, const image_t* icon) {
-    float x = SIDE_X, y = PLAY_Y, h = PLAY_H, mid = PLAY_Y + PLAY_H * 0.5f, w, tw, iw = icon && icon->tex ? STEAM_ICON + 12.0f : 0.0f;
+static float Draw_Big(int index, float x, float y, float width, const char* text, bool ready, float done, const char* work, const image_t* icon) {
+    float h = PLAY_H, mid = y + PLAY_H * 0.5f, w, tw, iw = icon && icon->tex ? STEAM_ICON + 12.0f : 0.0f;
     float hot = ready && !work ? heat[index] : 0.0f;
 
     tw = Caps_Width(FONT_PLAY, text, TRACK_BUTTON);
-    w = SDL_max(SIDE_W, tw + iw + 64.0f);
+    w = SDL_max(width, tw + iw + 64.0f);
+    x += width - w;
     Button_Set(index, x, y, w, h, ready && !work);
     if (work) {
         done = SDL_clamp(done, 0.0f, 1.0f);
-        Draw_Round(x, y, w, h, BUTTON_R, COL_P3);
+        Draw_Round(x, y, w, h, PILL, COL_P3);
         Draw_Round(x + 18.0f, y + h - 13.0f, w - 36.0f, 4.0f, 2.0f, COL_P4);
         if ((w - 36.0f) * done >= 4.0f) {
             Draw_Round(x + 18.0f, y + h - 13.0f, (w - 36.0f) * done, 4.0f, 2.0f, COL_WHITE);
@@ -631,7 +527,7 @@ static float Draw_Big(int index, const char* text, bool ready, float done, const
         Draw_Caps(FONT_PLAY, x + (w - Caps_Width(FONT_PLAY, work, TRACK_BUTTON)) * 0.5f, mid - 5.0f, COL_WHITE, work, TRACK_BUTTON);
         return w;
     }
-    Draw_Round(x, y, w, h, BUTTON_R, ready ? Col_Mix(COL_WHITE, COL_PURE, hot) : COL_P3);
+    Draw_Round(x, y, w, h, PILL, ready ? Col_Mix(COL_WHITE, COL_PURE, hot) : COL_P3);
     if (iw > 0.0f) {
         Draw_Icon(icon, x + (w - tw - iw) * 0.5f, mid - STEAM_ICON * 0.5f, STEAM_ICON, ready ? COL_INK : COL_W70);
     }
@@ -648,16 +544,10 @@ static float Draw_Title(const char* over, const char* title) {
     return BODY_TOP + 26.0f;
 }
 
-static const int navNames[NAV_ITEMS] = {TXT_NAV_HOME, TXT_HUB_SERVERS, TXT_HUB_RANKING, TXT_NAV_CLANS, TXT_DEMOS, TXT_NAV_MATCHES, TXT_NAV_COMMANDS};
-static const int navTabs[NAV_ITEMS] = {-1, HUB_SERVERS, HUB_RANKING, HUB_CLANS, HUB_DEMOS, HUB_MATCHES, HUB_COMMANDS};
 static float pillA = 1.0f;
 
 static bool Nav_Shown(void) {
     return gameFound && !install.active && setup.step == STEP_NONE;
-}
-
-static bool Nav_Has(int i) {
-    return (navTabs[i] != HUB_MATCHES && navTabs[i] != HUB_RANKING && navTabs[i] != HUB_CLANS) || Club_On();
 }
 
 static int Nav_Active(void) {
@@ -674,8 +564,10 @@ static int Nav_Active(void) {
     return -1;
 }
 
+static float Draw_CapsFit(int fontIndex, float x, float mid, Uint32 rgba, const char* text, float track, float width);
+
 static float Nav_Gap(void) {
-    float total = 0.0f, room = CTRL_R - CTRL_W * 7.0f - 16.0f - NAV_X;
+    float total = 0.0f, room = CTRL_R - CTRL_W * 5.0f - 16.0f - NAV_X;
     int i, n = 0;
 
     for (i = 0; i < NAV_ITEMS; i++) {
@@ -700,29 +592,20 @@ static void Draw_Nav(void) {
         pillX = -1.0f;
         return;
     }
-    for (i = 0; i < NAV_ITEMS; i++) {
-        float tw = Caps_Width(FONT_NAV, T(navNames[i]), TRACK_NAV);
-
-        if (!Nav_Has(i)) {
-            navW[i] = 0.0f;
-            continue;
-        }
-        navX[i] = x - NAV_PILL;
-        navW[i] = tw + NAV_PILL * 2.0f;
-        x += tw + gap;
-    }
     if (pillX >= 0.0f && pillA > 0.0f) {
-        Draw_Rect(pillX + NAV_PILL, BAR_H - 3.0f, pillW - NAV_PILL * 2.0f, 3.0f, Col_Alpha(COL_WHITE, pillA));
+        Draw_Rect(pillX + NAV_PILL, TOP_MID + 16.0f, pillW - NAV_PILL * 2.0f, 2.0f, Col_Alpha(COL_WHITE, pillA));
     }
-    x = NAV_X;
     for (i = 0; i < NAV_ITEMS; i++) {
         const char* text = T(navNames[i]);
         float tw = Caps_Width(FONT_NAV, text, TRACK_NAV);
 
+        navW[i] = 0.0f;
         if (!Nav_Has(i)) {
             continue;
         }
-        Draw_Caps(FONT_NAV, x, TOP_MID, Col_Mix(COL_W70, COL_WHITE, SDL_max(navLit[i], heat[BTN_NAV_0 + i])), text, TRACK_NAV);
+        navX[i] = x - NAV_PILL;
+        navW[i] = tw + NAV_PILL * 2.0f;
+        Draw_Caps(FONT_NAV, x, TOP_MID, Col_Mix(COL_NAV, COL_WHITE, SDL_max(navLit[i], heat[BTN_NAV_0 + i])), text, TRACK_NAV);
         Button_Set(BTN_NAV_0 + i, x - gap * 0.5f, TOP_MID - 18.0f, tw + gap, 36.0f, live);
         x += tw + gap;
     }
@@ -733,7 +616,6 @@ static void Draw_Top(void) {
     int i;
 
     Draw_Lights();
-    Draw_Bar();
     Draw_Image(&logo, LOGO_X, TOP_MID - LOGO * 0.5f, LOGO, LOGO, 1.0f);
     if (Season_On()) {
         Draw_ImageAt(&hat, LOGO_X + LOGO * (0.04f - HAT_SIZE * 0.5f), TOP_MID - LOGO * (0.55f + HAT_SIZE * 0.5f), LOGO * HAT_SIZE, LOGO * HAT_SIZE, 1.0f, false);
@@ -741,11 +623,11 @@ static void Draw_Top(void) {
     Draw_Caps(FONT_BRAND, LOGO_X + LOGO + 14.0f, TOP_MID, COL_WHITE, install.active ? "Quake Zero installer" : "Quake Zero", TRACK_CAPS);
     Draw_Nav();
 
-    Button_Set(BTN_DISCORD, CTRL_R - CTRL_W * 5.0f, CTRL_Y, CTRL_W, CTRL_H, true);
-    Button_Set(BTN_OPTS, CTRL_R - CTRL_W * 4.0f, CTRL_Y, CTRL_W, CTRL_H, gameFound && !install.active && setup.step == STEP_NONE);
-    Button_Set(BTN_LANG, CTRL_R - CTRL_W * 3.0f, CTRL_Y, CTRL_W, CTRL_H, langFlags[lang].tex != NULL);
-    Button_Set(BTN_MIN, CTRL_R - CTRL_W * 2.0f, CTRL_Y, CTRL_W, CTRL_H, true);
-    Button_Set(BTN_CLOSE, CTRL_R - CTRL_W, CTRL_Y, CTRL_W, CTRL_H, true);
+    Button_Set(BTN_DISCORD, CTRL_R - CTRL_W * 3.0f, CTRL_Y, CTRL_W, CTRL_H, true);
+    Button_Set(BTN_OPTS, CTRL_R - CTRL_W * 2.0f, CTRL_Y, CTRL_W, CTRL_H, gameFound && !install.active && setup.step == STEP_NONE);
+    Button_Set(BTN_LANG, CTRL_R - CTRL_W, CTRL_Y, CTRL_W, CTRL_H, langFlags[lang].tex != NULL);
+    Button_Set(BTN_MIN, WIN_R - CTRL_W * 2.0f, CTRL_Y, CTRL_W, CTRL_H, true);
+    Button_Set(BTN_CLOSE, WIN_R - CTRL_W, CTRL_Y, CTRL_W, CTRL_H, true);
     for (i = BTN_DISCORD; i <= BTN_CLOSE; i++) {
         float lit = (i == BTN_OPTS && optsOpen) || (i == BTN_LANG && langOpen) ? 1.0f : heat[i];
 
@@ -753,7 +635,7 @@ static void Draw_Top(void) {
             continue;
         }
         b = &buttons[i];
-        Draw_Round(b->x, b->y, b->w, b->h, ITEM_R, Col_Alpha(COL_HUSH, lit));
+        Draw_Round(b->x, b->y, b->w, b->h, ITEM_R, Col_Alpha(COL_P2, lit));
     }
     b = &buttons[BTN_DISCORD];
     if (b->visible) {
@@ -767,43 +649,11 @@ static void Draw_Top(void) {
     if (b->visible) {
         Draw_Image(&langFlags[lang], b->x + (b->w - FLAG_SIDE) * 0.5f, b->y + (b->h - FLAG_SIDE) * 0.5f, FLAG_SIDE, FLAG_SIDE, 1.0f);
     }
-    Draw_Rect(CTRL_R - CTRL_W * 2.0f, TOP_MID - 8.0f, 1.0f, 16.0f, COL_LINE);
     b = &buttons[BTN_MIN];
     Draw_Rect(b->x + 16.0f, b->y + 18.0f, 12.0f, 1.0f, COL_WHITE);
     b = &buttons[BTN_CLOSE];
     Draw_Spin(&iconSlash, b->x + (b->w - CLOSE_ICON) * 0.5f, b->y + (b->h - CLOSE_ICON) * 0.5f, 0.0f, COL_WHITE);
     Draw_Spin(&iconSlash, b->x + (b->w - CLOSE_ICON) * 0.5f, b->y + (b->h - CLOSE_ICON) * 0.5f, 90.0f, COL_WHITE);
-}
-
-static void Draw_Feed(float alpha) {
-    char line[96];
-    float width = TEXT_W - 20.0f;
-    SDL_Rect clip;
-
-    notesTop = BODY_TOP + 20.0f;
-    notesLow = Renderer_Shown() ? PLAY_Y - 16.0f : PANEL_END - 16.0f;
-    if (alpha <= 0.0f) {
-        notesHeight = notesView = 0.0f;
-        return;
-    }
-    SDL_snprintf(line, sizeof(line), T(TXT_WHATS_NEW), latestVersion);
-    Draw_Label(IN_X, TEXT_W, Col_Alpha(COL_WHITE, alpha), line);
-    notesDry = true;
-    notesHeight = Draw_Notes(0.0f, 0.0f, width, 0.0f) - 8.0f;
-    notesDry = false;
-    notesView = SDL_min(notesHeight, notesLow - notesTop);
-    clip.x = (int)(COL_X * uiScale);
-    clip.y = (int)(notesTop * uiScale);
-    clip.w = (int)((SIDE_X - 24.0f - COL_X) * uiScale);
-    clip.h = (int)((notesLow - notesTop) * uiScale) + 1;
-    SDL_SetRenderClipRect(renderer, &clip);
-    Draw_Notes(IN_X, notesTop - notesScroll, width, alpha);
-    SDL_SetRenderClipRect(renderer, NULL);
-    if (notesHeight > notesView + 0.5f) {
-        thumbH = notesView * notesView / notesHeight;
-        thumbY = notesTop + (notesView - thumbH) * SDL_clamp(notesScroll / (notesHeight - notesView), 0.0f, 1.0f);
-        Draw_Round(IN_X + TEXT_W - 4.0f, thumbY, 4.0f, thumbH, 2.0f, Col_Alpha(dragMode == 2 ? COL_W70 : COL_DOT, alpha));
-    }
 }
 
 static void Draw_Row(float x, float mid, Uint32 dot, Uint32 rgba, const char* text, float width) {
@@ -859,11 +709,11 @@ static void Draw_Thumb(const char* map, float x, float y, float w, float h) {
     const shot_t* shot = Shot_Find(map);
     const shot_t* fallback = Shot_Find("*default");
 
-    Draw_Round(x, y, w, h, 4.0f, COL_P4);
+    Draw_Round(x, y, w, h, THUMB_R, COL_P4);
     if (shot) {
-        Draw_RoundImage(&shot->mini, x, y, w, h, 4.0f, Col_Gray(1.0f, shot->heat));
+        Draw_RoundImage(&shot->mini, x, y, w, h, THUMB_R, Col_Gray(1.0f, shot->heat));
     } else if (fallback && !Shot_Pending(map)) {
-        Draw_RoundImage(&fallback->mini, x, y, w, h, 4.0f, Col_Gray(1.0f, fallback->heat));
+        Draw_RoundImage(&fallback->mini, x, y, w, h, THUMB_R, Col_Gray(1.0f, fallback->heat));
     }
 }
 
@@ -878,7 +728,7 @@ static float Draw_Count(float right, float mid, const server_t* s, bool draw, bo
     rw = Text_Width(thin, rest, -1);
     if (draw) {
         Draw_Text(bold, right - rw - nw, Text_Mid(bold, mid), COL_WHITE, num, -1);
-        Draw_Text(thin, right - rw, Text_Mid(thin, mid), COL_W70, rest, -1);
+        Draw_Text(thin, right - rw, Text_Mid(thin, mid), COL_NAV, rest, -1);
     }
     return nw + rw;
 }
@@ -922,211 +772,204 @@ static void Draw_Seal(float x, float mid, float size) {
     Draw_Image(&iconSeal, x, mid - size * 0.5f, size, size, 1.0f);
 }
 
-static void Side_Row(const listed_t* l, float x, float y, float w, float hot) {
-    const server_t* s = &l->s;
-    char line[64], head[sizeof(s->name)];
-    float tx = x + 12.0f + SIDE_THUMB_W + 14.0f, bw = SDL_max(Draw_Count(0.0f, 0.0f, s, false, true), 52.0f);
-    float room = x + w - 14.0f - bw - 16.0f - tx, seal = l->club ? SEAL_ICON + 6.0f : 0.0f, block, top, at;
-    const char *rest, *last;
+static void Map_Back(const char* map, float x, float y, float w, float h, float radius, float hot) {
+    const shot_t* shot = Shot_Find(map);
 
-    textTrack = 0.88f;
-    rest = Text_Split(FONT_SV_SIDE, s->name, room, head, sizeof(head));
-    block = SIDE_LINE * (rest ? 2.0f : 1.0f) + 19.0f;
-    top = y + (SIDE_ROW_H - block) * 0.5f;
-    Draw_Round(x, y, w, SIDE_ROW_H, BUTTON_R, Col_Mix(COL_P3, COL_P4, hot));
-    Draw_Thumb(s->map, x + 12.0f, y + (SIDE_ROW_H - SIDE_THUMB_H) * 0.5f, SIDE_THUMB_W, SIDE_THUMB_H);
-    if (rest) {
-        Draw_Text(FONT_SV_SIDE, tx, Text_Mid(FONT_SV_SIDE, top + SIDE_LINE * 0.5f), COL_WHITE, Text_Fit(FONT_SV_SIDE, head, room), -1);
+    if (shot) {
+        Draw_Banner(&shot->soft, x, y, w, h, radius, shot->heat * (0.72f + 0.28f * hot), 0.66f);
     }
-    at = top + SIDE_LINE * (rest ? 1.5f : 0.5f);
-    last = Text_Fit(FONT_SV_SIDE, rest ? rest : s->name, room - seal);
-    Draw_Text(FONT_SV_SIDE, tx, Text_Mid(FONT_SV_SIDE, at), COL_WHITE, last, -1);
-    if (l->club) {
-        Draw_Seal(tx + Text_Width(FONT_SV_SIDE, last, -1) + 6.0f, at, SEAL_ICON);
-    }
-    textTrack = 0.0f;
-    SDL_snprintf(line, sizeof(line), "%s - %s", s->mode, Map_Title(s->map));
-    Draw_CapsFit(FONT_SV_META, tx, top + block - 9.0f, COL_W70, line, 1.2f, room);
-    Draw_Count(x + w - 14.0f, top + SIDE_LINE * 0.5f, s, true, true);
-    Draw_Fill(x + w - 14.0f - bw, top + block - 11.0f, bw, s);
 }
 
-static void Draw_SideHead(void) {
-    float mid = PANEL_Y + HEAD_H * 0.5f, x = SIDE_X, w = SIDE_W, sw = Text_Width(FONT_BODY, T(TXT_SEE_ALL), -1), hot = heat[BTN_SERVERS];
-    Uint32 link = Col_Mix(COL_W70, COL_WHITE, hot);
+static const char* Front_Name(const char* name, char* rest, size_t size) {
+    const char* cut = SDL_strstr(name, " | ");
 
-    Draw_Label(x, w - sw - MORE_ICON - 24.0f, COL_WHITE, T(TXT_SERVERS_SIDE));
-    if (!srvCount) {
-        return;
+    if (cut && (size_t)(cut - name) < size) {
+        SDL_strlcpy(rest, name, (size_t)(cut - name) + 1);
+        if (SDL_strcasestr(rest, "quakeclub.") || (SDL_strchr(rest, '/') && SDL_strchr(rest, '.'))) {
+            return cut + 3;
+        }
     }
-    Button_Set(BTN_SERVERS, x + w - sw - MORE_ICON - 12.0f, mid - 16.0f, sw + MORE_ICON + 12.0f, 32.0f, true);
-    Draw_Text(FONT_BODY, x + w - sw - MORE_ICON - 4.0f, Text_Mid(FONT_BODY, mid), link, T(TXT_SEE_ALL), -1);
-    Draw_Spin(&iconMore, x + w - MORE_ICON + 2.0f * hot, mid - MORE_ICON * 0.5f, 90.0f, link);
+    rest[0] = '\0';
+    return name;
+}
+
+static const char* Front_Short(const char* name) {
+    char rest[96];
+
+    return Front_Name(name, rest, sizeof(rest));
 }
 
 static int Fav_Find(const char* addr);
 static bool Srv_Pass(const listed_t* l);
 
+static bool Side_Taken(int index, bool map) {
+    int i;
+
+    for (i = 0; i < sideCount; i++) {
+        if (sidePick[i] == index || (map && !SDL_strcasecmp(srvList[sidePick[i]].s.map, srvList[index].s.map))) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool Side_Closed(const listed_t* l) {
+    return l->club && SDL_strcasestr(l->s.name, "privado");
+}
+
+static int Side_Rank(int index) {
+    int k = srvList[index].club ? Srv_Club(srvList[index].s.addr) : -1;
+
+    return k >= 0 ? k : SRV_MAX + index;
+}
+
+static bool Side_Fits(int index, int pass) {
+    const listed_t* l = &srvList[index];
+    bool busy = l->s.players > 0;
+
+    return busy == (pass == 0 || pass == 2) && Srv_Pass(l) && (Fav_Find(l->s.addr) >= 0) == (pass < 2) && !Side_Taken(index, pass == 3) &&
+           (pass != 3 || !Side_Closed(l));
+}
+
 static void Side_Pick(void) {
-    int i, pass;
+    int i, pass = 0;
 
     sideCount = 0;
-    for (pass = 0; pass < 4; pass++) {
-        for (i = 0; i < srvCount && sideCount < SIDE_ROWS; i++) {
-            if (Srv_Pass(&srvList[i]) && (Fav_Find(srvList[i].s.addr) >= 0) == (pass < 2) && (srvList[i].s.players > 0) == (pass % 2 == 0)) {
-                sidePick[sideCount++] = i;
+    while (pass < 5 && sideCount < SIDE_ROWS) {
+        int best = -1;
+
+        for (i = 0; i < srvCount; i++) {
+            if (Side_Fits(i, pass) && (best < 0 || Side_Rank(i) < Side_Rank(best))) {
+                best = i;
             }
+        }
+        if (best >= 0) {
+            sidePick[sideCount++] = best;
+        } else {
+            pass++;
         }
     }
 }
 
-static void Draw_SideServers(float y) {
-    float x = SIDE_X, w = SIDE_W;
-    int i, n;
-
+static void Front_Servers(void) {
     World_Want(300000);
     Srv_Build();
     Ping_Want(300000);
     Side_Pick();
-    n = (int)((PLAY_Y - 52.0f - y + SIDE_GAP) / (SIDE_ROW_H + SIDE_GAP));
-    n = SDL_min(n, sideCount);
-    if (n > 0 && !waveServers) {
-        waveServers = true;
-        waveSide.at = Anim_Now();
-    }
-    waveSide.top = y;
-    waveNow = &waveSide;
-    for (i = 0; i < n; i++) {
-        float ry = y + (float)i * (SIDE_ROW_H + SIDE_GAP);
-
-        Button_Set(BTN_SIDE_0 + i, x, ry, w, SIDE_ROW_H, true);
-        Side_Row(&srvList[sidePick[i]], x, ry, w, heat[BTN_SIDE_0 + i]);
-    }
-    waveNow = NULL;
 }
 
-static void Draw_Status(void);
+static const char* const rendererNames[2] = {"Vulkan", "OpenGL"};
 
-static void Draw_Renderer(void) {
-    static const char* const names[2] = {"Vulkan", "OpenGL"};
-    float seg[2], w, x, y = PLAY_Y + (PLAY_H - BOX_BTN_H) * 0.5f, h = BOX_BTN_H - 8.0f;
+static float Renderer_Seg(int i) {
+    return Caps_Width(FONT_SMALLB, rendererNames[i], TRACK_BUTTON) + 28.0f;
+}
+
+static float Renderer_Width(void) {
+    return Renderer_Shown() ? Renderer_Seg(0) + Renderer_Seg(1) + 6.0f : 0.0f;
+}
+
+static float Draw_Renderer(float x, float y, float h) {
+    float w = Renderer_Width();
     bool missing = SDL_GetAtomicInt(&vulkanState) == VULKAN_MISSING, vulkan = Renderer_Vulkan();
     int i;
 
     Button_Set(BTN_REND_0, 0.0f, 0.0f, 0.0f, 0.0f, false);
     Button_Set(BTN_REND_1, 0.0f, 0.0f, 0.0f, 0.0f, false);
-    if (!Renderer_Shown()) {
-        return;
+    if (w <= 0.0f) {
+        return 0.0f;
     }
-    for (i = 0; i < 2; i++) {
-        seg[i] = Caps_Width(FONT_BOXBTN, names[i], TRACK_BUTTON) + 36.0f;
-    }
-    w = seg[0] + seg[1] + 8.0f;
-    x = SIDE_X - 16.0f - w;
-    Draw_Round(x, y, w, BOX_BTN_H, BUTTON_R, COL_P3);
-    x += 4.0f;
+    Draw_Round(x, y, w, h, PILL, Col_Alpha(COL_WHITE, 0.10f));
+    x += 3.0f;
     for (i = 0; i < 2; i++) {
         bool on = (i == 0) == vulkan, ready = !on && (i == 1 || !missing);
-        float hot = ready ? heat[BTN_REND_0 + i] : 0.0f;
+        float hot = ready ? heat[BTN_REND_0 + i] : 0.0f, seg = Renderer_Seg(i);
 
-        Button_Set(BTN_REND_0 + i, x, y + 4.0f, seg[i], h, ready);
+        Button_Set(BTN_REND_0 + i, x, y + 3.0f, seg, h - 6.0f, ready);
         if (on) {
-            Draw_Round(x, y + 4.0f, seg[i], h, ITEM_R, COL_WHITE);
+            Draw_Round(x, y + 3.0f, seg, h - 6.0f, PILL, Col_Alpha(COL_WHITE, 0.90f));
         } else if (hot > 0.0f) {
-            Draw_Round(x, y + 4.0f, seg[i], h, ITEM_R, Col_Alpha(COL_P4, hot));
+            Draw_Round(x, y + 3.0f, seg, h - 6.0f, PILL, Col_Alpha(COL_WHITE, 0.12f * hot));
         }
-        Draw_Caps(FONT_BOXBTN, x + 18.0f, y + BOX_BTN_H * 0.5f, on ? COL_INK : i == 0 && missing ? COL_W40 : Col_Mix(COL_W70, COL_WHITE, hot),
-                  names[i], TRACK_BUTTON);
-        x += seg[i];
+        Draw_Caps(FONT_SMALLB, x + 14.0f, y + h * 0.5f, on ? COL_INK : i == 0 && missing ? COL_W40 : Col_Mix(COL_W85, COL_WHITE, hot),
+                  rendererNames[i], TRACK_BUTTON);
+        x += seg;
     }
+    return w + 16.0f;
 }
 
-static void Draw_Card(void) {
-    char work[64];
-    float x = SIDE_X, row = BODY_TOP + 32.0f;
-    bool busy = Update_Busy(), ready = Play_Ready(), steam = steamMissing && !busy;
-
-    if (gameFound) {
-        Draw_SideHead();
-    }
-
-    if (busy) {
-        if (SDL_GetAtomicInt(&jobPhase) == PHASE_DOWNLOAD) {
-            SDL_snprintf(work, sizeof(work), T(TXT_DOWNLOADING), (int)(Job_Done() * 100.0f));
-        } else {
-            SDL_strlcpy(work, T(TXT_INSTALLING), sizeof(work));
-        }
-    }
-
-    if (!busy) {
-        if (install.fail != FAIL_NONE) {
-            Draw_Row(x, row, COL_MAL, COL_WHITE, T(TXT_FAIL_FOLDER + install.fail - 1), SIDE_W);
-            row += 36.0f;
-        }
-        if (gameFound && vulkanFound && SDL_GetAtomicInt(&vulkanState) == VULKAN_MISSING) {
-            Draw_Round(x, row - 4.0f, 8.0f, 8.0f, 4.0f, COL_DOT);
-            row = Draw_Para(FONT_TEXT, x + 18.0f, row - 12.0f, SIDE_W - 18.0f, 24.0f, COL_W70, T(TXT_NO_VULKAN)) + 24.0f;
-        }
-        if (License_No()) {
-            Draw_Round(x, row - 4.0f, 8.0f, 8.0f, 4.0f, COL_MAL);
-            row = Draw_Para(FONT_TEXT, x + 18.0f, row - 12.0f, SIDE_W - 18.0f, 24.0f, COL_WHITE, T(TXT_NO_LICENSE)) + 24.0f;
-        }
-    }
-    if (serversLoaded && gameFound) {
-        Draw_SideServers(row - 18.0f);
-    } else if (gameFound) {
-        Draw_Text(FONT_SMALL, x, Text_Mid(FONT_SMALL, row), COL_W70, Text_Fit(FONT_SMALL, T(serversFailed ? TXT_SERVERS_FAILED : TXT_SERVERS_LOADING), SIDE_W), -1);
-    }
-
-    Draw_Status();
-    Draw_Renderer();
-    if (steamLaunch && !busy) {
-        Draw_Big(BTN_PLAY, T(TXT_PLAY_STEAM), ready, steamMissing ? 0.35f : 0.8f, T(TXT_STEAM_OPENING), NULL);
-        return;
-    }
-    if (License_No() && !busy) {
-        Draw_Big(BTN_PLAY, T(TXT_LICENSE_BUY), ready, 0.0f, NULL, &iconSteam);
-        return;
-    }
-    Draw_Big(BTN_PLAY, T(steam ? TXT_PLAY_STEAM : TXT_PLAY), ready, busy ? Job_Done() : 0.0f, busy ? work : NULL, steam ? &iconSteam : NULL);
+static bool Status_Shown(void) {
+    return gameFound && !install.active && setup.step == STEP_NONE && !Update_Busy() && !steamLaunch;
 }
 
-static void Draw_Status(void) {
-    char line[96];
+static void Draw_Status(float x, float mid, float align) {
     int state = SDL_GetAtomicInt(&checkState);
-    float x = SIDE_X, mid = PLAY_Y - 26.0f;
+    const char* text;
 
-    Button_Set(BTN_UPDATE, 0.0f, 0.0f, 0.0f, 0.0f, false);
-    Button_Set(BTN_CRASH, 0.0f, 0.0f, 0.0f, 0.0f, false);
-    if (!gameFound || install.active || setup.step != STEP_NONE || Update_Busy() || steamLaunch) {
+    if (!Status_Shown() || (state == CHECK_DONE && updateAvailable)) {
         return;
+    }
+    text = T(state == CHECK_RUNNING ? TXT_CHECKING : state == CHECK_FAILED ? TXT_CHECK_FAILED : TXT_UPTODATE);
+    Draw_Text(FONT_SMALL, x - Text_Width(FONT_SMALL, text, -1) * align, Text_Mid(FONT_SMALL, mid), COL_W85, text, -1);
+}
+
+static float Para_Height(int font, float width, float lineH, const char* text);
+
+static float Notice_Para(float x, float y, float width, Uint32 dot, Uint32 ink, const char* text, bool draw) {
+    if (draw) {
+        Draw_Round(x, y + 8.0f, 8.0f, 8.0f, 4.0f, dot);
+        Draw_Para(FONT_TEXT, x + 18.0f, y, width - 18.0f, 24.0f, ink, text);
+    }
+    return Para_Height(FONT_TEXT, width - 18.0f, 24.0f, text) + 8.0f;
+}
+
+static float Notice_Pill(int index, float x, float y, const char* text, const char* strong, bool draw) {
+    float tw = Text_Width(FONT_BODY, text, -1), w = tw + 28.0f + (strong ? Text_Width(FONT_SMALLB, strong, -1) + 14.0f : 0.0f), mid = y + 15.0f;
+
+    if (draw) {
+        Button_Set(index, x, y, w, 30.0f, true);
+        Draw_Round(x, y, w, 30.0f, ITEM_R, Col_Mix(COL_P3, COL_P4, heat[index]));
+        Draw_Text(FONT_BODY, x + 14.0f, Text_Mid(FONT_BODY, mid), strong ? COL_W85 : COL_WHITE, text, -1);
+        if (strong) {
+            Draw_Text(FONT_SMALLB, x + 28.0f + tw, Text_Mid(FONT_SMALLB, mid), COL_WHITE, strong, -1);
+        }
+    }
+    return 38.0f;
+}
+
+static float Draw_Notices(float x, float y, float width, bool draw) {
+    char line[96];
+    bool beta = SDL_strstr(latestVersion, "-preview-") != NULL, fresh = SDL_GetAtomicInt(&checkState) == CHECK_DONE && updateAvailable;
+    float top = y;
+
+    if (draw) {
+        Button_Set(BTN_UPDATE, 0.0f, 0.0f, 0.0f, 0.0f, false);
+        Button_Set(BTN_CRASH, 0.0f, 0.0f, 0.0f, 0.0f, false);
+    }
+    if (Update_Busy()) {
+        return 0.0f;
+    }
+    if (install.fail != FAIL_NONE) {
+        y += Notice_Para(x, y, width, COL_MAL, COL_WHITE, T(TXT_FAIL_FOLDER + install.fail - 1), draw);
+    }
+    if (gameFound && vulkanFound && SDL_GetAtomicInt(&vulkanState) == VULKAN_MISSING) {
+        y += Notice_Para(x, y, width, COL_DOT, COL_W85, T(TXT_NO_VULKAN), draw);
+    }
+    if (License_No()) {
+        y += Notice_Para(x, y, width, COL_MAL, COL_WHITE, T(TXT_NO_LICENSE), draw);
+    }
+    if (!Status_Shown()) {
+        return y - top;
     }
     if (crashAt && !Game_Open()) {
-        float tw = Text_Width(FONT_BODY, T(TXT_CRASH_NOTICE), -1), w = tw + Text_Width(FONT_SMALLB, T(TXT_CRASH_REPORT), -1) + 42.0f;
-
-        Button_Set(BTN_CRASH, x, mid - 15.0f, w, 30.0f, true);
-        Draw_Round(x, mid - 15.0f, w, 30.0f, ITEM_R, Col_Mix(COL_P3, COL_P4, heat[BTN_CRASH]));
-        Draw_Text(FONT_BODY, x + 14.0f, Text_Mid(FONT_BODY, mid), COL_W85, T(TXT_CRASH_NOTICE), -1);
-        Draw_Text(FONT_SMALLB, x + 28.0f + tw, Text_Mid(FONT_SMALLB, mid), COL_WHITE, T(TXT_CRASH_REPORT), -1);
-        return;
+        y += Notice_Pill(BTN_CRASH, x, y, T(TXT_CRASH_NOTICE), T(TXT_CRASH_REPORT), draw);
+    } else if (fresh && Game_Open()) {
+        SDL_snprintf(line, sizeof(line), T(beta ? TXT_UPDATE_ON_CLOSE_BETA : TXT_UPDATE_ON_CLOSE), latestVersion);
+        y += Notice_Para(x, y, width, COL_DOT, COL_W85, line, draw);
+    } else if (fresh) {
+        SDL_snprintf(line, sizeof(line), T(beta ? TXT_PATCH_OUT_BETA : TXT_PATCH_OUT), latestVersion);
+        y += Notice_Pill(BTN_UPDATE, x, y, line, NULL, draw);
     }
-    if (state == CHECK_DONE && updateAvailable && Game_Open()) {
-        SDL_snprintf(line, sizeof(line), T(SDL_strstr(latestVersion, "-preview-") ? TXT_UPDATE_ON_CLOSE_BETA : TXT_UPDATE_ON_CLOSE),
-                     latestVersion);
-        Draw_Text(FONT_BODY, x, Text_Mid(FONT_BODY, mid), COL_W70, line, -1);
-        return;
-    }
-    if (state == CHECK_DONE && updateAvailable) {
-        float w;
-
-        SDL_snprintf(line, sizeof(line), T(SDL_strstr(latestVersion, "-preview-") ? TXT_PATCH_OUT_BETA : TXT_PATCH_OUT), latestVersion);
-        w = Text_Width(FONT_BODY, line, -1) + 28.0f;
-        Button_Set(BTN_UPDATE, x, mid - 15.0f, w, 30.0f, true);
-        Draw_Round(x, mid - 15.0f, w, 30.0f, ITEM_R, Col_Mix(COL_P3, COL_P4, heat[BTN_UPDATE]));
-        Draw_Text(FONT_BODY, x + 14.0f, Text_Mid(FONT_BODY, mid), COL_WHITE, line, -1);
-        return;
-    }
-    Draw_Text(FONT_BODY, x, Text_Mid(FONT_BODY, mid), COL_W70, T(state == CHECK_RUNNING ? TXT_CHECKING : state == CHECK_FAILED ? TXT_CHECK_FAILED : TXT_UPTODATE), -1);
+    return y - top;
 }
 
 static void Draw_Path(float x, float y, float width, Uint32 rgba, const char* path) {
@@ -1301,10 +1144,10 @@ static void Draw_StepMark(float x, float y, float size, int number, int at) {
 static void Draw_Guide(float x, float y, float w, int active) {
     int i;
 
-    for (i = 0; i < GUIDE_STEPS; i++, y += GUIDE_ROW) {
+    for (i = 0; i < GUIDE_STEPS; i++) {
         Draw_StepMark(x, y + 4.0f, 28.0f, i, active);
         Draw_Text(FONT_HEAD, x + 44.0f, Text_Mid(FONT_HEAD, y + 9.0f), COL_WHITE, T(TXT_GUIDE_GET + i * 2), -1);
-        Draw_Text(FONT_BODY, x + 44.0f, Text_Mid(FONT_BODY, y + 32.0f), COL_W70, Text_Fit(FONT_BODY, T(TXT_GUIDE_GET_DETAIL + i * 2), w - 44.0f), -1);
+        y = Draw_Wrapped(FONT_BODY, x + 44.0f, y + 22.0f, w - 44.0f, GUIDE_LINE, COL_W70, T(TXT_GUIDE_GET_DETAIL + i * 2)) + GUIDE_GAP;
     }
 }
 
@@ -1328,7 +1171,7 @@ static void Draw_Second(int index, float x, float y, float h, const char* text, 
     float w = Second_Width(text), hot = ready ? heat[index] : 0.0f;
 
     Button_Set(index, x, y, w, h, ready);
-    Draw_Round(x, y, w, h, BUTTON_R, Col_Mix(COL_P3, COL_P4, hot));
+    Draw_Round(x, y, w, h, PILL, Col_Mix(COL_P3, COL_P4, hot));
     Draw_Caps(FONT_BOXBTN, x + 24.0f, y + h * 0.5f, ready ? Col_Mix(COL_W85, COL_WHITE, hot) : COL_W40, text, TRACK_BUTTON);
 }
 
@@ -1497,13 +1340,13 @@ static void Draw_Setup(void) {
     if (working) {
         Slide_End();
         SDL_snprintf(work, sizeof(work), T(TXT_WORKING), (int)(Job_Done() * 100.0f));
-        Draw_Big(BTN_NEXT, next, false, Job_Done(), work, NULL);
+        Draw_Big(BTN_NEXT, SIDE_X, PLAY_Y, SIDE_W, next, false, Job_Done(), work, NULL);
         Buttons_Hide(BTN_NEXT, BTN_OPT_D);
         return;
     }
     Setup_Note(note);
     Slide_End();
-    Draw_Big(BTN_NEXT, next, true, 0.0f, NULL, NULL);
+    Draw_Big(BTN_NEXT, SIDE_X, PLAY_Y, SIDE_W, next, true, 0.0f, NULL, NULL);
     if (alt) {
         Draw_Second(BTN_ALT, SIDE_X - 12.0f - Second_Width(alt), PLAY_Y, PLAY_H, alt, true);
     }
@@ -1534,13 +1377,31 @@ static void Draw_Install(void) {
         } else {
             SDL_strlcpy(line, T(TXT_INSTALLING), sizeof(line));
         }
-        Draw_Big(BTN_NEXT, T(TXT_INSTALL), false, done, line, NULL);
+        Draw_Big(BTN_NEXT, SIDE_X, PLAY_Y, SIDE_W, T(TXT_INSTALL), false, done, line, NULL);
         return;
     }
     if (note) {
         Draw_Para(FONT_BODY, x, y + 18.0f, w, 25.0f, install.fail != FAIL_NONE ? COL_WHITE : COL_W70, note);
     }
-    Draw_Big(BTN_NEXT, T(TXT_INSTALL), true, 0.0f, NULL, NULL);
+    Draw_Big(BTN_NEXT, SIDE_X, PLAY_Y, SIDE_W, T(TXT_INSTALL), true, 0.0f, NULL, NULL);
+}
+
+static float Menu_Drop(float open) {
+    return (open - 1.0f) * 6.0f;
+}
+
+static void Menu_Back(float x, float w, float h, float open) {
+    float y = OPTS_Y + Menu_Drop(open);
+
+    Draw_Shadow(x, y, w, h, BUTTON_R, open);
+    Draw_Round(x - 1.0f, y - 1.0f, w + 2.0f, h + 2.0f, BUTTON_R + 1.0f, Col_Alpha(COL_P4, open));
+    Draw_Round(x, y, w, h, BUTTON_R, Col_Alpha(COL_P1, open));
+}
+
+static void Menu_Item(const button_t* b, float hot, bool current, float open) {
+    if (current || hot > 0.0f) {
+        Draw_Round(b->x, b->y + Menu_Drop(open), b->w, b->h, ITEM_R, Col_Alpha(current ? COL_P3 : COL_P2, open * (current ? 1.0f : hot)));
+    }
 }
 
 static void Draw_Options(void) {
@@ -1550,7 +1411,7 @@ static void Draw_Options(void) {
 #endif
     };
     float open = optsHeat * optsHeat * (3.0f - 2.0f * optsHeat);
-    float drop = (open - 1.0f) * 6.0f;
+    float drop = Menu_Drop(open);
     bool armed;
     int i;
 
@@ -1566,19 +1427,14 @@ static void Draw_Options(void) {
     if (open <= 0.0f) {
         return;
     }
-    Draw_Shadow(OPTS_X, OPTS_Y + drop, OPTS_W, OPTS_H, BUTTON_R, open);
-    Draw_Round(OPTS_X - 1.0f, OPTS_Y + drop - 1.0f, OPTS_W + 2.0f, OPTS_H + 2.0f, BUTTON_R + 1.0f, Col_Alpha(COL_RING, open));
-    Draw_Round(OPTS_X, OPTS_Y + drop, OPTS_W, OPTS_H, BUTTON_R, Col_Alpha(COL_P3, open));
-    Draw_Rect(OPTS_X + MENU_PAD + 10.0f, OPTS_Y + drop + MENU_PAD + OPTS_ROW * (float)OPTS_ACTIONS + OPTS_GAP * 0.5f, OPTS_W - MENU_PAD * 2.0f - 20.0f, 1.0f,
-              Col_Alpha(COL_LINE, open));
+    Menu_Back(OPTS_X, OPTS_W, OPTS_H, open);
+    Draw_Hair(OPTS_X + MENU_PAD + 10.0f, OPTS_Y + drop + MENU_PAD + OPTS_ROW * (float)OPTS_ACTIONS + OPTS_GAP * 0.5f, OPTS_W - MENU_PAD * 2.0f - 20.0f, Col_Alpha(COL_P4, open));
     for (i = 0; i < OPTS_ROWS; i++) {
         const button_t* b = &buttons[BTN_MENU_0 + i];
         float mid = b->y + drop + b->h * 0.5f, hot = heat[BTN_MENU_0 + i];
         bool on = i == 6 ? betaChannel : i == 7 ? autoUpdateOn : i == 8 ? startupOn : i == 9 ? trayOnGame : i == 10 ? demosOn : i == 11 ? qlNameOn : false;
 
-        if (hot > 0.0f) {
-            Draw_Round(b->x, b->y + drop, b->w, b->h, ITEM_R, Col_Alpha(COL_P4, open * hot));
-        }
+        Menu_Item(b, hot, false, open);
         Draw_Text(FONT_TEXT, b->x + 14.0f, Text_Mid(FONT_TEXT, mid), Col_Alpha(on || (armed && i == 1) ? COL_WHITE : Col_Mix(COL_W70, COL_WHITE, hot), open),
                   T(armed && i == 1 ? TXT_SETUP_CONFIRM : labels[i]), -1);
         if (i >= OPTS_ACTIONS) {
@@ -1592,7 +1448,7 @@ static void Draw_Options(void) {
 
 static void Draw_Languages(void) {
     float open = langHeat * langHeat * (3.0f - 2.0f * langHeat);
-    float drop = (open - 1.0f) * 6.0f;
+    float drop = Menu_Drop(open);
     int i;
 
     for (i = 0; i < LANG_COUNT; i++) {
@@ -1601,16 +1457,12 @@ static void Draw_Languages(void) {
     if (open <= 0.0f) {
         return;
     }
-    Draw_Shadow(LANG_X, OPTS_Y + drop, LANG_W, LANG_H, BUTTON_R, open);
-    Draw_Round(LANG_X - 1.0f, OPTS_Y + drop - 1.0f, LANG_W + 2.0f, LANG_H + 2.0f, BUTTON_R + 1.0f, Col_Alpha(COL_RING, open));
-    Draw_Round(LANG_X, OPTS_Y + drop, LANG_W, LANG_H, BUTTON_R, Col_Alpha(COL_P3, open));
+    Menu_Back(LANG_X, LANG_W, LANG_H, open);
     for (i = 0; i < LANG_COUNT; i++) {
         const button_t* b = &buttons[BTN_LANG_0 + i];
         float mid = b->y + drop + b->h * 0.5f, hot = heat[BTN_LANG_0 + i];
 
-        if (hot > 0.0f) {
-            Draw_Round(b->x, b->y + drop, b->w, b->h, ITEM_R, Col_Alpha(COL_P4, open * hot));
-        }
+        Menu_Item(b, hot, i == lang, open);
         Draw_Image(&langFlags[i], b->x + 12.0f, mid - FLAG_SIDE * 0.5f, FLAG_SIDE, FLAG_SIDE, open);
         Draw_Text(FONT_TEXT, b->x + 22.0f + FLAG_SIDE, Text_Mid(FONT_TEXT, mid), Col_Alpha(i == lang ? COL_WHITE : Col_Mix(COL_W70, COL_WHITE, hot), open),
                   textsLang[i][TXT_LANG_NAME], -1);
@@ -1624,14 +1476,18 @@ static float Button_Width(const char* text) {
     return Caps_Width(FONT_BOXBTN, text, TRACK_BUTTON) + 40.0f;
 }
 
-static float Draw_Button(int index, float x, float y, const char* text, bool primary, bool ready) {
-    float w = Button_Width(text), hot = ready ? heat[index] : 0.0f;
+static float Draw_ButtonPad(int index, float x, float y, const char* text, bool primary, bool ready, float pad) {
+    float w = Button_Width(text) - (20.0f - pad) * 2.0f, hot = ready ? heat[index] : 0.0f;
     Uint32 fill = primary ? (ready ? Col_Mix(COL_WHITE, COL_PURE, hot) : COL_P3) : Col_Mix(COL_P3, COL_P4, hot);
 
     Button_Set(index, x, y, w, BOX_BTN_H, ready);
-    Draw_Round(x, y, w, BOX_BTN_H, BUTTON_R, fill);
-    Draw_Caps(FONT_BOXBTN, x + 20.0f, y + BOX_BTN_H * 0.5f, primary && ready ? COL_INK : COL_W85, text, TRACK_BUTTON);
+    Draw_Round(x, y, w, BOX_BTN_H, PILL, fill);
+    Draw_Caps(FONT_BOXBTN, x + pad, y + BOX_BTN_H * 0.5f, primary && ready ? COL_INK : COL_W85, text, TRACK_BUTTON);
     return w;
+}
+
+static float Draw_Button(int index, float x, float y, const char* text, bool primary, bool ready) {
+    return Draw_ButtonPad(index, x, y, text, primary, ready, 20.0f);
 }
 
 static Uint32 Col_Hue(const char* name) {
@@ -1651,7 +1507,7 @@ static Uint32 Col_Hue(const char* name) {
     return ((Uint32)((r + m) * 255.0f + 0.5f) << 24) | ((Uint32)((g + m) * 255.0f + 0.5f) << 16) | ((Uint32)((b + m) * 255.0f + 0.5f) << 8) | 0xFFu;
 }
 
-static float Player_Badges(const player_t* pl, float x, float mid) {
+static void Player_Face(const player_t* pl, float x, float mid) {
     char key[sizeof(pics[0].key)], initial[2] = {'?', '\0'};
     const pic_t* pic;
     const char* c;
@@ -1660,16 +1516,23 @@ static float Player_Badges(const player_t* pl, float x, float mid) {
     pic = pl->avatar[0] ? Pic_Find(key) : NULL;
     if (pic && pic->img.tex) {
         Draw_RoundImage(&pic->img, x, mid - 12.0f, 24.0f, 24.0f, 6.0f, Col_Gray(1.0f, pic->heat));
-    } else {
-        for (c = pl->name; *c; c++) {
-            if (SDL_isalnum((unsigned char)*c)) {
-                initial[0] = (char)SDL_toupper((unsigned char)*c);
-                break;
-            }
-        }
-        Draw_Round(x, mid - 12.0f, 24.0f, 24.0f, 6.0f, Col_Hue(pl->name));
-        Draw_Text(FONT_TINY, x + (24.0f - Text_Width(FONT_TINY, initial, -1)) * 0.5f, Text_Mid(FONT_TINY, mid), Col_Alpha(COL_WHITE, 0.7f), initial, -1);
+        return;
     }
+    for (c = pl->name; *c; c++) {
+        if (SDL_isalnum((unsigned char)*c)) {
+            initial[0] = (char)SDL_toupper((unsigned char)*c);
+            break;
+        }
+    }
+    Draw_Round(x, mid - 12.0f, 24.0f, 24.0f, 6.0f, Col_Hue(pl->name));
+    Draw_Text(FONT_TINY, x + (24.0f - Text_Width(FONT_TINY, initial, -1)) * 0.5f, Text_Mid(FONT_TINY, mid), Col_Alpha(COL_WHITE, 0.7f), initial, -1);
+}
+
+static float Player_Badges(const player_t* pl, float x, float mid) {
+    char key[sizeof(pics[0].key)];
+    const pic_t* pic;
+
+    Player_Face(pl, x, mid);
     x += 32.0f;
     if (pl->country[0]) {
         SDL_snprintf(key, sizeof(key), "f:%s", pl->country);
@@ -1890,7 +1753,7 @@ static void Box_Addr(float right, float mid) {
     back = Col_Mix(COL_P2, COL_P4, hot);
     ink = Col_Mix(COL_W70, COL_WHITE, hot);
     Button_Set(BTN_BOX_ADDR, x, mid - h * 0.5f, w, h, boxOpen);
-    Draw_Round(x, mid - h * 0.5f, w, h, 8.0f, back);
+    Draw_Round(x, mid - h * 0.5f, w, h, PILL, back);
     Draw_Caps(FONT_SV_HEAD, x + 14.0f, mid, ink, boxServer.addr, 1.1f);
     Draw_CopyIcon(x + w - 26.0f, mid, ink, back);
 }
@@ -1913,14 +1776,14 @@ static void Draw_Box(void) {
     x = (UI_W - BOX_W) * 0.5f;
     y = (UI_H - h) * 0.5f + (1.0f - e) * 16.0f;
     slideFade = e;
-    Draw_Round(x, y, BOX_W, h, BOX_R, COL_P2);
+    Draw_Dialog(x, y, BOX_W, h);
     Draw_Round(x, y, BOX_W, COVER_H + BOX_R, BOX_R, COL_P3);
     if (shot) {
         Draw_RoundImage(&shot->img, x, y, BOX_W, COVER_H + BOX_R, BOX_R, Col_Gray(0.45f, shot->heat));
     } else if (fallback && !Shot_Pending(boxServer.map)) {
         Draw_RoundImage(&fallback->img, x, y, BOX_W, COVER_H + BOX_R, BOX_R, Col_Gray(0.45f, fallback->heat));
     }
-    Draw_Rect(x, y + COVER_H, BOX_W, BOX_R, COL_P2);
+    Draw_Rect(x, y + COVER_H, BOX_W, BOX_R, COL_P1);
     if (liveLoaded && !boxForeign) {
         SDL_snprintf(line, sizeof(line), "%s \xc2\xb7 %d %s %d", T(Live_State(liveGame)), boxServer.players, T(TXT_OF), boxServer.max);
     } else if (boxServer.max > 0) {
@@ -1996,7 +1859,7 @@ static void Draw_Me(void) {
         char key[sizeof(pics[0].key)];
         const frAvatar_t* av = Fr_Avatar(SDL_strtoull(id, NULL, 10));
         const pic_t* pic = NULL;
-        float x = CTRL_R - CTRL_W * 6.0f, mid = TOP_MID;
+        float x = CTRL_R - CTRL_W * 4.0f, mid = TOP_MID;
 
         Button_Set(BTN_ME, x, CTRL_Y, CTRL_W, CTRL_H, true);
         if (heat[BTN_ME] > 0.0f) {
@@ -2028,13 +1891,13 @@ static void Draw_Me(void) {
         Button_Set(BTN_ME, 0.0f, 0.0f, 0.0f, 0.0f, false);
     }
     if (shown && Club_On()) {
-        float x = CTRL_R - CTRL_W * 7.0f;
+        float x = CTRL_R - CTRL_W * 5.0f;
 
         Button_Set(BTN_SEARCH, x, CTRL_Y, CTRL_W, CTRL_H, true);
         if (hubOpen && hubTab == HUB_SEARCH) {
             Draw_Round(x, CTRL_Y, CTRL_W, CTRL_H, ITEM_R, Col_Alpha(COL_WHITE, 0.09f));
         } else if (heat[BTN_SEARCH] > 0.0f) {
-            Draw_Round(x, CTRL_Y, CTRL_W, CTRL_H, ITEM_R, Col_Alpha(COL_HUSH, heat[BTN_SEARCH]));
+            Draw_Round(x, CTRL_Y, CTRL_W, CTRL_H, ITEM_R, Col_Alpha(COL_P2, heat[BTN_SEARCH]));
         }
         Draw_Icon(&iconSearch, x + (CTRL_W - SEARCH_ICON) * 0.5f, TOP_MID - SEARCH_ICON * 0.5f, SEARCH_ICON, COL_WHITE);
     } else {

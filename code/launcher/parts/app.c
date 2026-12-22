@@ -25,6 +25,7 @@ static void Servers_Poll(void) {
     Find_Poll();
     Live_Poll();
     Shots_Poll();
+    Back_Poll();
     Pics_Poll();
 }
 
@@ -929,7 +930,6 @@ static bool Launch_Poll(void) {
                 return true;
             }
             if (!License_No()) {
-                shakeAt[BTN_PLAY] = Anim_Now();
                 Toast(T(TXT_TOAST_START));
             }
         }
@@ -991,6 +991,13 @@ static void Button_Set(int index, float x, float y, float w, float h, bool visib
     buttons[index].w = w;
     buttons[index].h = h;
     buttons[index].visible = visible;
+}
+
+static const int navNames[NAV_ITEMS] = {TXT_NAV_HOME, TXT_HUB_SERVERS, TXT_HUB_RANKING, TXT_NAV_CLANS, TXT_DEMOS, TXT_NAV_MATCHES, TXT_NAV_COMMANDS};
+static const int navTabs[NAV_ITEMS] = {-1, HUB_SERVERS, HUB_RANKING, HUB_CLANS, HUB_DEMOS, HUB_MATCHES, HUB_COMMANDS};
+
+static bool Nav_Has(int i) {
+    return (navTabs[i] != HUB_MATCHES && navTabs[i] != HUB_RANKING && navTabs[i] != HUB_CLANS) || Club_On();
 }
 
 static bool Button_Has(int i, float x, float y) {

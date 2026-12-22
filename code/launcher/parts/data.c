@@ -26,6 +26,11 @@ static int SDLCALL Servers_Thread(void* unused) {
 
     (void)unused;
 #ifdef LAUNCHER_SHOT
+    if (SDL_getenv("LAUNCHER_SERVERS") && !SDL_strcmp(SDL_getenv("LAUNCHER_SERVERS"), "falla")) {
+        SDL_SetAtomicInt(&serversState, 3);
+        Wake();
+        return 0;
+    }
     if (SDL_getenv("LAUNCHER_SERVERS")) {
         size_t size = 0;
         char* file = SDL_LoadFile(SDL_getenv("LAUNCHER_SERVERS"), &size);
@@ -307,7 +312,7 @@ static void Live_Identity(player_t* list, int n) {
     free(text);
 }
 
-enum { HUB_PROFILE, HUB_MATCHES, HUB_RANKING, HUB_SERVERS, HUB_MATCH, HUB_DEMOS, HUB_CLANS, HUB_CLAN, HUB_SEARCH, HUB_COMMANDS, HUB_VIEWS };
+enum { HUB_PROFILE, HUB_MATCHES, HUB_RANKING, HUB_SERVERS, HUB_MATCH, HUB_DEMOS, HUB_CLANS, HUB_CLAN, HUB_SEARCH, HUB_COMMANDS, HUB_NEWS, HUB_VIEWS };
 enum { WHY_NONE, WHY_PLACEMENT, WHY_INACTIVE, WHY_BANNED };
 enum { HIT_NONE, HIT_MATCH, HIT_PLAYER, HIT_SERVER, HIT_SERVER_JOIN, HIT_DEMO_PLAY, HIT_DEMO_GET, HIT_LOCAL_PLAY, HIT_CLAN, HIT_SERVER_FAV, HIT_COMMAND, HIT_SORT };
 enum { SUB_SUMMARY, SUB_WEAPONS, SUB_MEDALS, SUB_FLAGS };
@@ -580,6 +585,7 @@ static tone_t tone;
 
 static void Hub_Pics(void);
 static void Hub_Shots(void);
+static void Back_Poll(void);
 static float Hub_ProDemos(float y);
 static const char* Map_Title(const char* map);
 static void Box_Open(const server_t* s);
@@ -1831,8 +1837,7 @@ static void Hub_Open(int tab, const char* steamId) {
         localAt = 0;
     }
     boxOpen = false;
-    optsOpen = false;
-    langOpen = false;
+    Menus_Close();
     if (tab == HUB_SERVERS && SDL_GetTicks() - serversWhen > 10000) {
         Servers_Fetch();
     }
@@ -1976,7 +1981,7 @@ static int SDLCALL Live_ForeignThread(void* unused) {
     return 0;
 }
 
-static void Live_Fetch(void) {
+static void Live_Fetch(const char* addr, bool foreign) {
     if (SDL_GetAtomicInt(&liveState) != 0) {
         return;
     }
@@ -1984,19 +1989,53 @@ static void Live_Fetch(void) {
         SDL_WaitThread(liveThread, NULL);
         liveThread = NULL;
     }
-    SDL_strlcpy(liveNextAddr, boxServer.addr, sizeof(liveNextAddr));
-    liveNextForeign = boxForeign;
+    SDL_strlcpy(liveNextAddr, addr, sizeof(liveNextAddr));
 #ifdef _WIN32
-    if (liveNextForeign) {
+    if (foreign) {
         Ping_Sockets();
     }
 #endif
     SDL_SetAtomicInt(&liveState, 1);
     liveWhen = SDL_GetTicks();
-    liveThread = SDL_CreateThread(liveNextForeign ? Live_ForeignThread : Live_Thread, "live", NULL);
+    liveThread = SDL_CreateThread(foreign ? Live_ForeignThread : Live_Thread, "live", NULL);
     if (!liveThread) {
         SDL_SetAtomicInt(&liveState, 3);
     }
+}
+
+static void Front_Keep(void) {
+    int i, pass;
+
+    if (SDL_strcmp(liveNextAddr, frontAddr)) {
+        return;
+    }
+    if (SDL_strcmp(frontLive.addr, liveNextAddr)) {
+        frontHeat = 0.0f;
+    }
+    frontLive.count = 0;
+    for (pass = 0; pass < 2; pass++) {
+        for (i = 0; i < liveNextCount; i++) {
+            if ((liveNext[i].team == 3) == (pass == 1)) {
+                frontLive.men[frontLive.count++] = liveNext[i];
+            }
+        }
+    }
+    frontLive.score[0] = liveNextScore[0];
+    frontLive.score[1] = liveNextScore[1];
+    SDL_strlcpy(frontLive.game, liveNextGame, sizeof(frontLive.game));
+    SDL_strlcpy(frontLive.addr, liveNextAddr, sizeof(frontLive.addr));
+}
+
+static bool Live_FromFront(void) {
+    if (SDL_strcmp(frontLive.addr, boxServer.addr)) {
+        return false;
+    }
+    SDL_memcpy(livePlayers, frontLive.men, sizeof(livePlayers));
+    liveCount = frontLive.count;
+    liveScore[0] = frontLive.score[0];
+    liveScore[1] = frontLive.score[1];
+    SDL_strlcpy(liveGame, frontLive.game, sizeof(liveGame));
+    return true;
 }
 
 static void Live_Poll(void) {
@@ -2004,6 +2043,9 @@ static void Live_Poll(void) {
     bool same = !SDL_strcmp(liveNextAddr, boxServer.addr);
 
     if (state == 2 || state == 3) {
+        if (state == 2) {
+            Front_Keep();
+        }
         if (same && state == 2) {
             SDL_memcpy(livePlayers, liveNext, sizeof(livePlayers));
             liveCount = liveNextCount;
@@ -2019,9 +2061,17 @@ static void Live_Poll(void) {
         }
         SDL_SetAtomicInt(&liveState, 0);
     }
-    if (boxOpen && SDL_GetAtomicInt(&liveState) == 0 && (liveAgain || SDL_GetTicks() - liveWhen > 5000)) {
+    if (SDL_GetAtomicInt(&liveState) != 0) {
+        return;
+    }
+    if (boxOpen && (liveAgain || SDL_GetTicks() - liveWhen > 5000)) {
         liveAgain = false;
-        Live_Fetch();
+        Live_Fetch(boxServer.addr, boxForeign);
+    } else if (Front_Due()) {
+        SDL_strlcpy(frontAsked, Front_Server()->s.addr, sizeof(frontAsked));
+        frontAskedAt = SDL_GetTicks();
+        frontClub = Front_Server()->club;
+        Live_Fetch(frontAsked, !frontClub);
     }
 }
 
@@ -2108,93 +2158,94 @@ static bool Bytes_Sink(void* ctx, const void* data, size_t n) {
     return true;
 }
 
-static bool Shot_Bytes(const char* map, const unsigned char* data, size_t size, int denom) {
-    shotNew_t* n = &shotsNew[shotsNewCount];
-    unsigned char* rgb;
-    int w = 0, h = 0, i;
+static unsigned char* Jpeg_Rgba(const unsigned char* data, size_t size, int denom, int* w, int* h) {
+    unsigned char* rgb = Launcher_DecodeJpeg(data, (unsigned long)size, w, h, denom);
+    unsigned char* rgba = rgb && *w > 1 && *h > 1 ? malloc((size_t)*w * (size_t)*h * 4) : NULL;
+    int i;
 
-    if (shotsNewCount >= SHOT_MAX) {
-        return false;
-    }
-    rgb = Launcher_DecodeJpeg(data, (unsigned long)size, &w, &h, denom);
-    if (!rgb || w < 2 || h < 2) {
-        free(rgb);
-        return false;
-    }
-    n->w = w;
-    n->h = h;
-    n->rgba = malloc((size_t)w * (size_t)h * 4);
-    for (i = 0; n->rgba && i < w * h; i++) {
-        n->rgba[i * 4 + 0] = rgb[i * 3 + 0];
-        n->rgba[i * 4 + 1] = rgb[i * 3 + 1];
-        n->rgba[i * 4 + 2] = rgb[i * 3 + 2];
-        n->rgba[i * 4 + 3] = 255;
-    }
-    if (n->rgba) {
-        SDL_strlcpy(n->map, map, sizeof(n->map));
-        shotsNewCount++;
+    for (i = 0; rgba && i < *w * *h; i++) {
+        rgba[i * 4 + 0] = rgb[i * 3 + 0];
+        rgba[i * 4 + 1] = rgb[i * 3 + 1];
+        rgba[i * 4 + 2] = rgb[i * 3 + 2];
+        rgba[i * 4 + 3] = 255;
     }
     free(rgb);
-    return n->rgba != NULL;
+    return rgba;
 }
 
-static bool Shot_Decode(const char* pak, const char* map, const char* file, int denom) {
-    unsigned char* data;
+static unsigned char* Shot_Pak(const char* pak, const char* file, int denom, int* w, int* h) {
     size_t size = 0;
-    bool ok;
+    unsigned char* data = Pak_Read(pak, file, &size);
+    unsigned char* rgba = data ? Jpeg_Rgba(data, size, denom, w, h) : NULL;
 
-    data = Pak_Read(pak, file, &size);
-    if (!data) {
-        return false;
-    }
-    ok = Shot_Bytes(map, data, size, denom);
     free(data);
-    return ok;
+    return rgba;
 }
 
-static bool Shot_Web(const char* map, const char* file) {
+static unsigned char* Shot_Web(const char* file, float wide, size_t room, int* w, int* h) {
     static const int widths[] = {640, 750, 828, 1080, 1200, 1920};
     char url[256], lower[64];
+    unsigned char* rgba = NULL;
     bytes_t bytes;
-    bool ok = false;
-    int i, w = widths[0];
+    int i, k = 0;
 
     for (i = 0; file[i] && i < (int)sizeof(lower) - 1; i++) {
         lower[i] = (char)SDL_tolower((unsigned char)file[i]);
     }
     lower[i] = '\0';
-    for (i = 0; i < (int)SDL_arraysize(widths); i++) {
-        w = widths[i];
-        if ((float)w >= BOX_W * uiScale) {
-            break;
-        }
+    while (k < (int)SDL_arraysize(widths) - 1 && (float)widths[k] < wide) {
+        k++;
     }
-    SDL_snprintf(url, sizeof(url), CLAN_IMAGE "%%2Flevelshots%%2F%s.jpg&w=%d&q=75", lower, w);
-    bytes.out = malloc(PIC_BYTES);
-    bytes.size = PIC_BYTES;
+    SDL_snprintf(url, sizeof(url), CLAN_IMAGE "%%2Flevelshots%%2F%s.jpg&w=%d&q=75", lower, widths[k]);
+    bytes.out = malloc(room);
+    bytes.size = room;
     bytes.total = 0;
     if (bytes.out && Http_Fetch(url, 5000, Bytes_Sink, &bytes) && bytes.total > 8) {
-        ok = Shot_Bytes(map, bytes.out, bytes.total, 1);
+        rgba = Jpeg_Rgba(bytes.out, bytes.total, 1, w, h);
     }
     free(bytes.out);
-    return ok;
+    return rgba;
+}
+
+static bool Shot_Keep(const char* map, unsigned char* rgba, int w, int h) {
+    shotNew_t* n = &shotsNew[shotsNewCount];
+
+    if (!rgba || shotsNewCount >= SHOT_MAX) {
+        free(rgba);
+        return false;
+    }
+    n->rgba = rgba;
+    n->w = w;
+    n->h = h;
+    SDL_strlcpy(n->map, map, sizeof(n->map));
+    shotsNewCount++;
+    return true;
+}
+
+static unsigned char* Back_Decode(const char* pak, const char* file, const char* map, int* w, int* h) {
+    unsigned char* rgba = Shot_Pak(pak, file, 1, w, h);
+
+    return rgba ? rgba : Shot_Web(map, UI_W * uiScale, BACK_BYTES, w, h);
 }
 
 static int SDLCALL Shots_Thread(void* unused) {
     char pak[1100], file[64];
-    int i;
+    float wide = BOX_W * uiScale;
+    int i, w = 0, h = 0;
 
     (void)unused;
     SDL_snprintf(pak, sizeof(pak), "%s" PAK_GAME, basePath);
     for (i = 0; i < shotsJobCount; i++) {
-        if (shotsJob[i][0] == '*') {
-            if (!Shot_Web(shotsJob[i], "default")) {
-                Shot_Decode(pak, shotsJob[i], "levelshots/preview/default.jpg", 1);
+        const char* map = shotsJob[i];
+
+        if (map[0] == '*') {
+            if (!Shot_Keep(map, Shot_Web("default", wide, PIC_BYTES, &w, &h), w, h)) {
+                Shot_Keep(map, Shot_Pak(pak, "levelshots/preview/default.jpg", 1, &w, &h), w, h);
             }
         } else {
-            SDL_snprintf(file, sizeof(file), "levelshots/%s.jpg", shotsJob[i]);
-            if (!Shot_Decode(pak, shotsJob[i], file, 4)) {
-                Shot_Web(shotsJob[i], shotsJob[i]);
+            SDL_snprintf(file, sizeof(file), "levelshots/%s.jpg", map);
+            if (!Shot_Keep(map, Shot_Pak(pak, file, 4, &w, &h), w, h)) {
+                Shot_Keep(map, Shot_Web(map, wide, PIC_BYTES, &w, &h), w, h);
             }
         }
     }
@@ -2236,6 +2287,8 @@ static void Shots_Poll(void) {
                 if (copy) {
                     SDL_memcpy(copy, n->rgba, bytes);
                     Image_Make(&s->mini, copy, n->w, n->h, THUMB_W);
+                    SDL_memcpy(copy, n->rgba, bytes);
+                    Image_Soft(&s->soft, copy, n->w, n->h);
                     free(copy);
                 }
                 Image_Make(&s->img, n->rgba, n->w, n->h, BOX_W);
@@ -2726,6 +2779,9 @@ static void Pics_Poll(void) {
         Pic_Want("a:", pl->avatar);
         Pic_Want("f:", pl->country);
         Pic_Want("c:", pl->clan ? (pl->clanPic[0] ? pl->clanPic : CLAN_DEFAULT) : "");
+    }
+    for (i = 0; !hubOpen && i < SDL_min(frontLive.count, FRONT_MEN); i++) {
+        Pic_Want("a:", frontLive.men[i].avatar);
     }
     if (Club_On()) {
         Pic_Want("a:", meProfile.avatar);

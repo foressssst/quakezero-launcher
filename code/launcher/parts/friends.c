@@ -679,7 +679,15 @@ static void Fr_Clip(float x, float y, float w, float h) {
 
 static void Friends_Head(float px, float py) {
     char line[48];
-    float right = px + FR_W - 20.0f, mid = py + FR_HEAD * 0.5f;
+    float right = px + FR_W - 50.0f, mid = py + FR_HEAD * 0.5f, bx = px + FR_W - 44.0f, hot = heat[BTN_FR_RAIL];
+    Uint32 ink = Col_Mix(COL_W70, COL_WHITE, hot);
+
+    Button_Set(BTN_FR_RAIL, bx, mid - 18.0f, 36.0f, 36.0f, true);
+    if (hot > 0.0f) {
+        Draw_Round(bx, mid - 18.0f, 36.0f, 36.0f, ITEM_R, Col_Alpha(COL_P3, hot));
+    }
+    Draw_Spin(&iconSlash, bx + 12.0f, mid - CLOSE_ICON * 0.5f, 0.0f, ink);
+    Draw_Spin(&iconSlash, bx + 12.0f, mid - CLOSE_ICON * 0.5f, 90.0f, ink);
 
     Draw_Caps(FONT_PANEL, px + 20.0f, mid, COL_WHITE, T(TXT_FR_TITLE), TRACK_HEAD);
     if (Fr_Notice() < 0) {
@@ -753,17 +761,54 @@ static void Friends_List(float px, float py) {
     }
 }
 
+static void Fr_Icon(float x, float mid, Uint32 rgba) {
+    Draw_Round(x + 5.0f, mid - 9.0f, 8.0f, 8.0f, 4.0f, rgba);
+    Draw_Round(x + 1.0f, mid + 1.0f, 16.0f, 8.0f, 4.0f, rgba);
+}
+
+static void Friends_Rail(void) {
+    float x = COL_LEFT + COL_WIDE - FR_RAIL, y = FR_Y, hot = heat[BTN_FR_RAIL];
+    int i, most = SDL_min(frOnline, (int)((FR_H - FR_RAIL) / (FR_RAIL + 8.0f))), shown = frOnline > most ? most - 1 : most;
+    char more[16];
+
+    Button_Set(BTN_FR_RAIL, x - 6.0f, y - 6.0f, FR_RAIL + 12.0f, (FR_RAIL + 8.0f) * (float)(most + 1) + 4.0f, true);
+    Draw_Round(x, y, FR_RAIL, FR_RAIL, 10.0f, Col_Alpha(COL_WHITE, 0.13f + 0.10f * hot));
+    Fr_Icon(x + 9.0f, y + FR_RAIL * 0.5f, COL_WHITE);
+    if (Fr_Notice() >= 0) {
+        return;
+    }
+    for (i = 0; i < shown; i++) {
+        const steamFriend_t* f = &frList[frOrder[i]];
+
+        y += FR_RAIL + 8.0f;
+        Fr_Face(frOrder[i], x, y, FR_RAIL, 10.0f);
+        Draw_Round(x + FR_RAIL - 9.0f, y + FR_RAIL - 9.0f, 13.0f, 13.0f, 6.5f, COL_PAGE);
+        Draw_Round(x + FR_RAIL - 6.5f, y + FR_RAIL - 6.5f, 8.0f, 8.0f, 4.0f, Fr_Color(f) | 0xFFu);
+    }
+    if (shown < frOnline) {
+        y += FR_RAIL + 8.0f;
+        SDL_snprintf(more, sizeof(more), "+%d", frOnline - shown);
+        Draw_Round(x, y, FR_RAIL, FR_RAIL, 10.0f, Col_Alpha(COL_PAGE, 0.80f));
+        Draw_Text(FONT_SV_COUNT, x + (FR_RAIL - Text_Width(FONT_SV_COUNT, more, -1)) * 0.5f, Text_Mid(FONT_SV_COUNT, y + FR_RAIL * 0.5f), COL_WHITE, more, -1);
+    }
+}
+
 static void Friends_Draw(void) {
     float px = FR_X, py = FR_Y, keep = slideFade;
 
-    if (!frOpen) {
+    if (!frOpen && !frRail) {
+        return;
+    }
+    slideFade = hubFonts ? SDL_clamp(1.0f - hubHeat / 0.4f, 0.0f, 1.0f) : 1.0f;
+    if (frRail) {
+        Friends_Rail();
+        slideFade = keep;
         return;
     }
     Button_Set(BTN_FR_PANEL, FR_X, FR_Y, FR_W, FR_H, true);
-    Draw_Sheet(px, py, FR_W, FR_H, COL_P1);
-    Draw_Strip(px, py, FR_W, COL_P2);
+    Draw_Round(px, py, FR_W, FR_H, PANEL_R, Col_Alpha(COL_P1, 0.93f));
+    Draw_RoundLine(px, py, FR_W, FR_H, PANEL_R, COL_RING);
     Draw_Snow(2, px, py, FR_W, 4.1f);
-    slideFade = hubFonts ? SDL_clamp(1.0f - hubHeat / 0.4f, 0.0f, 1.0f) : 1.0f;
     Friends_Head(px, py);
     Friends_List(px, py);
     slideFade = keep;
@@ -795,9 +840,8 @@ static void Friends_Poll(void) {
     int version;
 
     side = can && (hubHeat <= 0.4f || !hubFonts);
-    frOpen = side;
-    colW = side ? FR_X - 12.0f - COL_LEFT : COL_WIDE;
-    colX = COL_LEFT;
+    frOpen = side && frWide;
+    frRail = side && !frWide;
     Match_Poll();
     if (frSample) {
         return;
@@ -826,7 +870,10 @@ static void Friends_Poll(void) {
 }
 
 static void Friends_Press(int index) {
-    if (index == BTN_FR_FOLD) {
+    if (index == BTN_FR_RAIL) {
+        frWide = !frWide;
+        Settings_Save();
+    } else if (index == BTN_FR_FOLD) {
         frFold = !frFold;
     } else if (index == BTN_FR_STEAM) {
         SDL_OpenURL("steam://open/main");

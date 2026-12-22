@@ -44,7 +44,6 @@ static int Launcher_Fail(const char* why) {
 #ifdef LAUNCHER_SHOT
 static Uint64 probeChange, probeFrame, probeIdle, probeDraw;
 static int probeLeft = -1;
-
 static bool Probe_Tick(void) {
     Uint64 t = SDL_GetTicksNS();
     int to = setup.step == STEP_SETTINGS ? STEP_DEMOS : STEP_SETTINGS;
@@ -83,6 +82,42 @@ static void Probe_Frame(void) {
 static int hubShotTab = -1;
 static bool hubShotDone;
 static float hubShotY = -1.0f;
+
+#ifdef LAUNCHER_SHOT
+static void Shot_Download(void) {
+    const char* option = SDL_getenv("LAUNCHER_AVISO");
+
+    if (option && !SDL_strcmp(option, "descarga")) {
+        jobKind = JOB_UPDATE;
+        SDL_SetAtomicInt(&jobTotal, 100);
+        SDL_SetAtomicInt(&jobKb, 37);
+        SDL_SetAtomicInt(&jobPhase, PHASE_DOWNLOAD);
+        SDL_SetAtomicInt(&jobRun, RUN_BUSY);
+    }
+}
+
+static void Shot_Clicks(void) {
+    const char* list = SDL_getenv("LAUNCHER_CLIC");
+    float x, y;
+
+    while (list && SDL_sscanf(list, "%f,%f", &x, &y) == 2) {
+        int hit;
+
+        hubHeat = hubOpen ? 1.0f : 0.0f;
+        optsHeat = optsOpen ? 1.0f : 0.0f;
+        langHeat = langOpen ? 1.0f : 0.0f;
+        boxHeat = boxOpen ? 1.0f : 0.0f;
+        Draw_Frame();
+        hit = Button_At(x, y);
+        Button_Press(hit);
+        Friends_Poll();
+        SDL_Log("clic %.0f,%.0f: boton %d, hub %d, vista %d, cuadro %d, amigos %d, ajustes %d, idiomas %d", x, y, hit, (int)hubOpen, (int)Hub_View(),
+                (int)boxOpen, (int)frWide, (int)optsOpen, (int)langOpen);
+        list = SDL_strchr(list, ';');
+        list = list ? list + 1 : NULL;
+    }
+}
+#endif
 
 static void Hub_Shot_Open(void) {
     const char* id = SDL_getenv("LAUNCHER_HUB_ID");
@@ -188,9 +223,9 @@ int main(int argc, char** argv) {
                      : !SDL_strncmp(option, "clan", 4)                                   ? HUB_CLANS
                      : !SDL_strcmp(option, "buscar")                                     ? HUB_SEARCH
                      : !SDL_strcmp(option, "comandos")                                   ? HUB_COMMANDS
+                     : !SDL_strcmp(option, "novedades")                                  ? HUB_NEWS
                                                                                          : HUB_PROFILE;
     }
-    notesGoal = option && option[0] == '3' ? 260.0f : 0.0f;
     option = SDL_getenv("LAUNCHER_REPORTE");
     if (option && option[0]) {
         const char* sample = SDL_getenv("LAUNCHER_REPORTE_TEXTO");
@@ -401,8 +436,6 @@ int main(int argc, char** argv) {
     Image_LoadHero();
     Lights_Load();
     Image_FromPng(&hat, launcherHat, sizeof(launcherHat), LOGO * HAT_SIZE);
-    Art_Blur();
-    Image_Vignette();
     Settings_Load();
 #ifdef LAUNCHER_SHOT
     if (SDL_getenv("LAUNCHER_SORT")) {
@@ -426,6 +459,16 @@ int main(int argc, char** argv) {
     option = SDL_getenv("LAUNCHER_AMIGOS");
     if (option && option[0]) {
         Friends_Sample(option);
+    }
+    option = SDL_getenv("LAUNCHER_AMIGOS_ABIERTO");
+    if (option && option[0]) {
+        frWide = option[0] == '1';
+    }
+    option = SDL_getenv("LAUNCHER_AVISO");
+    if (option && !SDL_strcmp(option, "cierre")) {
+        crashAt = 1;
+    } else if (option && !SDL_strcmp(option, "carpeta")) {
+        install.fail = FAIL_NONE + 1;
     }
     option = SDL_getenv("LAUNCHER_STEAMF");
     if (option && option[0]) {
@@ -506,21 +549,12 @@ int main(int argc, char** argv) {
                     if (event.button.button == SDL_BUTTON_LEFT) {
                         float mx = event.button.x / uiScale, my = event.button.y / uiScale;
                         int hit = Button_At(mx, my);
-                        bool boxWas = boxOpen, hubWas = hubOpen;
 
                         if (Hub_BarGrab(mx, my)) {
                             break;
                         }
-                        if (hit >= 0 && hit != BTN_VEIL && buttons[hit].w * buttons[hit].h < 200000.0f) {
-                            pressAt[hit] = Anim_Now();
-                        } else if (hit < 0 && Play_Refused(mx, my)) {
-                            shakeAt[BTN_PLAY] = Anim_Now();
-                        }
-                        if ((hit >= 0 || !Feed_Grab(mx, my)) && Button_Press(hit) && !Game_Stay() && Quit_Ok()) {
+                        if (Button_Press(hit) && !Game_Stay() && Quit_Ok()) {
                             running = false;
-                        }
-                        if (hit >= 0 && ((boxOpen && !boxWas) || (hubOpen && !hubWas && buttons[hit].y > TOP_MID * 2.0f))) {
-                            pressAt[hit] = 0;
                         }
                     } else if (event.button.button == SDL_BUTTON_RIGHT) {
                         Addr_Hit(Button_At(event.button.x / uiScale, event.button.y / uiScale));
@@ -529,15 +563,13 @@ int main(int argc, char** argv) {
                     }
                     break;
                 case SDL_EVENT_MOUSE_MOTION:
-                    if (dragMode == 3) {
+                    if (hubDrag) {
                         Hub_BarDrag(event.motion.y / uiScale);
-                    } else if (dragMode) {
-                        Feed_Drag(event.motion.y / uiScale);
                     }
                     break;
                 case SDL_EVENT_MOUSE_BUTTON_UP:
-                    if (event.button.button == SDL_BUTTON_LEFT && dragMode) {
-                        dragMode = 0;
+                    if (event.button.button == SDL_BUTTON_LEFT && hubDrag) {
+                        hubDrag = false;
                         SDL_CaptureMouse(false);
                     }
                     break;
@@ -553,8 +585,6 @@ int main(int argc, char** argv) {
                         boxGoal = Scroll_Edge(boxGoal - event.wheel.y * 48.0f, boxMost, &boxPull);
                     } else if (hubOpen) {
                         Hub_Wheel(event.wheel.y);
-                    } else if (setup.step == STEP_NONE && !install.active) {
-                        Notes_Scroll(-event.wheel.y * 72.0f);
                     }
                     break;
                 case SDL_EVENT_KEY_DOWN:
@@ -676,9 +706,10 @@ int main(int argc, char** argv) {
             Fr_Card(frCardWant);
             boxInvite = frCardInvite;
             frCardWant = 0;
-        } else if (shot && !frProbeUntil && !moving && lastState != CHECK_RUNNING && !busy && SDL_GetAtomicInt(&serversState) == 0 && SDL_GetAtomicInt(&shotsState) == 0 &&
+        } else if (shot && !frProbeUntil && !moving && lastState != CHECK_RUNNING && !busy && SDL_GetAtomicInt(&serversState) == 0 && SDL_GetAtomicInt(&shotsState) == 0 && SDL_GetAtomicInt(&backState) == 0 && !Back_Want() && !Front_Due() &&
                    SDL_GetAtomicInt(&liveState) == 0 && SDL_GetAtomicInt(&picsState) == 0 && (!(boxWant || boxOpen) || liveLoaded || liveFailed) && !frCardWant &&
-                   SDL_GetAtomicInt(&meState) != 1 && !Hub_Busy() && (hubShotTab < 0 || hubShotDone) && Shot_World()) {
+                   SDL_GetAtomicInt(&meState) != 1 && (!gameFound || meProfile.status != PRO_LOADING || SDL_GetTicks() > 10000) && !Hub_Busy() &&
+                   (hubShotTab < 0 || hubShotDone) && Shot_World()) {
             SDL_Surface* surface;
             int k;
 
@@ -690,12 +721,15 @@ int main(int argc, char** argv) {
                 Button_Press(press);
             }
 #ifdef LAUNCHER_SHOT
+            Shot_Download();
+            Shot_Clicks();
             option = SDL_getenv("LAUNCHER_SLIDE");
             if (option && option[0]) {
                 stepHeat = (float)SDL_atof(option);
             }
 #endif
             optsHeat = optsOpen ? 1.0f : 0.0f;
+            frontDim = Front_HasMen() ? 1.0f : 0.0f;
             langHeat = langOpen ? 1.0f : 0.0f;
             for (k = 0; k < shotCount; k++) {
                 shots[k].heat = 1.0f;
@@ -729,7 +763,6 @@ int main(int argc, char** argv) {
 #endif
             introHeat = 1.0f;
             notesHeat = lastState == CHECK_DONE && latestNotes[0] ? 1.0f : 0.0f;
-            notesScroll = notesGoal;
             Draw_Frame();
             Draw_Frame();
             surface = SDL_RenderReadPixels(renderer, NULL);
@@ -773,6 +806,9 @@ int main(int argc, char** argv) {
         SDL_DetachThread(picsThread);
     }
     Hub_Stop();
+    if (backThread) {
+        SDL_WaitThread(backThread, NULL);
+    }
     if (shotsThread) {
         SDL_WaitThread(shotsThread, NULL);
     }

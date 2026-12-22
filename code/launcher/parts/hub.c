@@ -1,5 +1,5 @@
 static void Hub_Head(int v, float shown) {
-    static const int names[HUB_VIEWS] = {TXT_HUB_PROFILE, TXT_HUB_GAMES_OF, TXT_HUB_RANKING, TXT_HUB_SERVERS, TXT_HUB_MATCHES, TXT_DEMOS, TXT_NAV_CLANS, TXT_NAV_CLANS, TXT_SEARCH, TXT_CMD_TITLE};
+    static const int names[HUB_VIEWS] = {TXT_HUB_PROFILE, TXT_HUB_GAMES_OF, TXT_HUB_RANKING, TXT_HUB_SERVERS, TXT_HUB_MATCHES, TXT_DEMOS, TXT_NAV_CLANS, TXT_NAV_CLANS, TXT_SEARCH, TXT_CMD_TITLE, TXT_WHATS_NEW};
     float x = HUB_IN, mid = HUB_Y + HEAD_H * 0.5f, w = 36.0f, room = HUB_CW - w - 24.0f, tw, base = slideFade, bx = HUB_X + HUB_W - 14.0f - w, hot;
     bool who = Slot_Ready(&slotPlayer) && hubPlayer.status == PRO_READY;
     const char* owner = v == HUB_DEMOS ? Demo_Owner() : NULL;
@@ -10,7 +10,12 @@ static void Hub_Head(int v, float shown) {
                         : Slot_Ready(&slotMatch) && hubMatch.status == PRO_READY ? hubMatch.title
                                                                                   : T(TXT_HUB_MATCHES);
     const char* fit;
+    char news[96];
 
+    if (v == HUB_NEWS) {
+        SDL_snprintf(news, sizeof(news), T(TXT_WHATS_NEW), latestVersion);
+        title = news;
+    }
     slideFade = base * shown;
     textTrack = TRACK_HEAD;
     fit = Text_Fit(FONT_PANEL, Text_Upper(title), room);
@@ -30,51 +35,23 @@ static void Hub_Head(int v, float shown) {
     Draw_Spin(&iconSlash, bx + (w - CLOSE_ICON) * 0.5f, mid - CLOSE_ICON * 0.5f, 90.0f, Col_Mix(COL_W70, COL_WHITE, hot));
 }
 
-static bool Hub_Ready(int v) {
-    switch (v) {
-        case HUB_PROFILE:
-            return Slot_Ready(&slotPlayer) && hubPlayer.status == PRO_READY;
-        case HUB_MATCHES:
-            return Slot_Ready(&slotGames) && hubGames.status == PRO_READY;
-        case HUB_RANKING:
-            return Slot_Ready(&slotRank) && hubRank.status == PRO_READY;
-        case HUB_SERVERS:
-            return serversLoaded;
-        case HUB_DEMOS:
-            return hubDemoLocal || (Slot_Ready(&slotDemos) && hubDemos.status == PRO_READY);
-        case HUB_CLANS:
-            return Slot_Ready(&slotClans) && hubClans.status == PRO_READY;
-        case HUB_CLAN:
-            return Slot_Ready(&slotClan) && hubClan.status == PRO_READY;
-        case HUB_SEARCH:
-        case HUB_COMMANDS:
-            return true;
-        default:
-            return Slot_Ready(&slotMatch) && hubMatch.status == PRO_READY;
-    }
-}
-
 static void Hub_Draw(void) {
-    float k = hubHeat, e, rise, top, bottom, end, y, content = 0.0f, shown, shift;
+    float k = hubHeat, e, rise, top, bottom, end, y, content = 0.0f, shown;
     int v = hubShown >= 0 ? hubShown : Hub_View();
-    bool leaving = v != Hub_View(), hued, ready;
+    bool leaving = v != Hub_View(), hued;
     SDL_Rect clip;
 
     hubHitCount = 0;
     hubLive = false;
-    cardTop = PANEL_Y;
     if (k <= 0.4f || !hubFonts) {
-        waveView = -1;
         return;
     }
     e = (k - 0.4f) / 0.6f;
     e = 1.0f - (1.0f - e) * (1.0f - e) * (1.0f - e) * (1.0f - e);
     rise = (1.0f - e) * (PANEL_Y - HUB_Y);
-    cardTop = HUB_Y + rise;
     end = PANEL_END - rise;
-    hubLive = k >= 1.0f && hubOpen && !boxOpen && !optsOpen && !langOpen && !leaving;
+    hubLive = k >= 1.0f && hubOpen && !boxOpen && !Menus_Open() && !leaving;
     shown = 1.0f - (1.0f - hubSwap) * (1.0f - hubSwap);
-    shift = leaving ? (shown - 1.0f) * 10.0f : (1.0f - shown) * 18.0f;
     View_Shift(rise);
     hued = v == HUB_PROFILE && Slot_Ready(&slotPlayer) && hubPlayer.status == PRO_READY && hubPlayer.hue >= 0;
     Hub_Tone(hued ? hubPlayer.hue : -1);
@@ -100,15 +77,7 @@ static void Hub_Draw(void) {
     SDL_SetRenderClipRect(renderer, &clip);
     hubClipTop = top;
     hubClipBottom = bottom;
-    y = top + 24.0f - hubView[v] + shift;
-    ready = Hub_Ready(v);
-    if (v != waveView || (ready && !waveReady)) {
-        waveHub.at = Anim_Now();
-    }
-    waveView = v;
-    waveReady = ready;
-    waveHub.top = top;
-    waveNow = &waveHub;
+    y = top + 24.0f - hubView[v];
     switch (v) {
         case HUB_PROFILE:
             content = Hub_ProfileView(y) - y;
@@ -137,11 +106,13 @@ static void Hub_Draw(void) {
         case HUB_COMMANDS:
             content = Hub_CommandsView(y) - y;
             break;
+        case HUB_NEWS:
+            content = Draw_Notes(HUB_IN, y, SDL_min(HUB_CW, 780.0f)) - y;
+            break;
         default:
             content = Hub_MatchView(y) - y;
             break;
     }
-    waveNow = NULL;
     SDL_SetRenderClipRect(renderer, NULL);
     hubClipTop = 0.0f;
     hubClipBottom = UI_H;
@@ -155,7 +126,7 @@ static void Hub_Draw(void) {
         hubBarTrack = track;
         hubBarThumb = thumb;
         Draw_Round(HUB_X + HUB_W - 10.0f, hubBarTop + (track - thumb) * SDL_clamp(hubView[v] / hubMost[v], 0.0f, 1.0f), 3.0f, thumb, 1.5f,
-                   dragMode == 3 ? COL_W70 : COL_DOT);
+                   hubDrag ? COL_W70 : COL_DOT);
     }
     slideFade = 1.0f;
     View_Shift(0.0f);
@@ -643,7 +614,7 @@ static bool Find_Key(SDL_Keycode key) {
 }
 
 static void Find_Poll(void) {
-    bool want = hubOpen && ((hubTab == HUB_SEARCH && Club_On()) || Hub_View() == HUB_SERVERS || Hub_View() == HUB_COMMANDS) && !boxOpen && !optsOpen && !langOpen && !reportOpen;
+    bool want = hubOpen && ((hubTab == HUB_SEARCH && Club_On()) || Hub_View() == HUB_SERVERS || Hub_View() == HUB_COMMANDS) && !boxOpen && !Menus_Open() && !reportOpen;
 
     if (want != findTyping) {
         findTyping = want;
@@ -727,7 +698,7 @@ static bool Hub_BarGrab(float x, float y) {
     }
     at = hubBarTop + (hubBarTrack - hubBarThumb) * SDL_clamp(hubView[v] / hubMost[v], 0.0f, 1.0f);
     hubBarGrab = y >= at && y < at + hubBarThumb ? y - at : hubBarThumb * 0.5f;
-    dragMode = 3;
+    hubDrag = true;
     SDL_CaptureMouse(true);
     Hub_BarDrag(y);
     return true;
@@ -735,31 +706,7 @@ static bool Hub_BarGrab(float x, float y) {
 
 static void Draw_Content(void) {
     Buttons_Hide(BTN_NEXT, BTN_OPT_D);
-    Draw_Feed(notesHeat);
-    Draw_Card();
-}
-
-static void Draw_Flashes(void) {
-    int i;
-
-    for (i = 0; i < animCount; i++) {
-        int index = animIndex[i];
-        const button_t* b = &buttons[index];
-        float t = Anim_Since(pressAt[index]), k, grow, s, w, h, r;
-
-        if (t >= 0.35f || !b->visible) {
-            continue;
-        }
-        k = 1.0f - t / 0.35f;
-        grow = 7.0f * (1.0f - k * k * k);
-        s = Press_Scale(index);
-        w = b->w * s;
-        h = b->h * s;
-        r = SDL_min(BUTTON_R, h * 0.5f);
-        Draw_Round(b->x, b->y, b->w, b->h, r, Col_Alpha(COL_WHITE, 0.14f * k * k));
-        Draw_RoundLine(b->x + (b->w - w) * 0.5f - grow, b->y + (b->h - h) * 0.5f - grow, w + grow * 2.0f, h + grow * 2.0f, r + grow,
-                       Col_Alpha(COL_WHITE, 0.4f * k));
-    }
+    Draw_Front();
 }
 
 static void Draw_Toasts(void) {

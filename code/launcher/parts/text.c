@@ -211,10 +211,9 @@ static void Draw_Text(int fontIndex, float x, float y, Uint32 rgba, const char* 
     SDL_Texture* last = NULL;
     float px, py;
 
-    Xf_Pick(x, y, 0.0f, 0.0f);
     rgba = Col_Fade(rgba);
     px = SDL_roundf(Px_X(x));
-    py = SDL_roundf(Px_Y(y) + font->ascent * xfS);
+    py = SDL_roundf(Px_Y(y) + font->ascent);
 
     if (!fontsReady) {
         char line[256];
@@ -259,14 +258,14 @@ static void Draw_Glyph(int fontIndex, Uint32 cp, float* px, float py, Uint32 rgb
         src.y = (float)cell->ay;
         src.w = (float)cell->w;
         src.h = (float)cell->h;
-        dst.x = base + (float)cell->ox * xfS;
-        dst.y = py + (float)cell->oy * xfS;
-        dst.w = src.w * xfS;
-        dst.h = src.h * xfS;
+        dst.x = base + (float)cell->ox;
+        dst.y = py + (float)cell->oy;
+        dst.w = src.w;
+        dst.h = src.h;
         SDL_RenderTexture(renderer, tex, &src, &dst);
     }
     if (track || g->advance > 0.0f) {
-        *px += (g->advance + textTrack * uiScale) * xfS;
+        *px += (g->advance + textTrack * uiScale);
     }
 }
 
@@ -501,10 +500,9 @@ static void Draw_Runes(int fontIndex, float x, float y, Uint32 rgba, const nameR
     if (!fontsReady) {
         return;
     }
-    Xf_Pick(x, y, 0.0f, 0.0f);
     rgba = Col_Fade(rgba);
     px = SDL_roundf(Px_X(x));
-    py = SDL_roundf(Px_Y(y) + fonts[fontIndex].ascent * xfS);
+    py = SDL_roundf(Px_Y(y) + fonts[fontIndex].ascent);
     for (i = 0; i < n; i++) {
         Uint32 col = r[i].col && !runePlain ? ((r[i].col & 0xFFFFFF00u) | (rgba & 0xFFu)) : rgba;
 
@@ -525,20 +523,6 @@ static float Text_Mid(int fontIndex, float mid) {
 
 static float Font_Height(int fontIndex) {
     return fontsReady ? fonts[fontIndex].height / uiScale : (float)SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE + 4.0f;
-}
-
-static float Notes_Fade(float y, float lineH) {
-    float mid = y + lineH * 0.5f, a = 1.0f, d;
-
-    if (notesScroll > 0.5f) {
-        d = (mid - notesTop) / 30.0f;
-        a = d < a ? d : a;
-    }
-    if (notesHeight - notesView - notesScroll > 0.5f) {
-        d = (notesLow - mid) / 30.0f;
-        a = d < a ? d : a;
-    }
-    return a < 0.0f ? 0.0f : a;
 }
 
 static Uint32 Wrap_Peek(const char* s, const char** next) {
@@ -609,7 +593,6 @@ static float Draw_Wrapped(int fontIndex, float x, float y, float width, float li
     while (*text) {
         const char* p = text;
         const char* fit = NULL;
-        float fade;
 
         while (*p) {
             const char* word = Wrap_Unit(p);
@@ -629,10 +612,12 @@ static float Draw_Wrapped(int fontIndex, float x, float y, float width, float li
         if (!fit) {
             fit = text + strlen(text);
         }
-        fade = wrapPlain ? 1.0f : notesDry ? 0.0f : Notes_Fade(y, lineH);
-        if (fade > 0.0f && (wrapPlain || (y + lineH > notesTop && y < notesLow))) {
-            Draw_Text(fontIndex, x, y + (lineH - Font_Height(fontIndex)) * 0.5f, Col_Alpha(rgba, fade), text, (int)(fit - text));
+        if (wrapMost == 1 && *fit) {
+            Draw_Text(fontIndex, x, y + (lineH - Font_Height(fontIndex)) * 0.5f, rgba, Text_Fit(fontIndex, text, width), -1);
+            return y + lineH;
         }
+        wrapMost -= wrapMost > 0;
+        Draw_Text(fontIndex, x, y + (lineH - Font_Height(fontIndex)) * 0.5f, rgba, text, (int)(fit - text));
         y += lineH;
         text = fit;
         while (*text == ' ') {
@@ -646,7 +631,6 @@ static float Draw_Para(int fontIndex, float x, float y, float width, float lineH
     char part[1024];
     const char *end, *start = text;
 
-    wrapPlain = true;
     for (;;) {
         size_t n, i, o = 0;
 
@@ -664,7 +648,6 @@ static float Draw_Para(int fontIndex, float x, float y, float width, float lineH
         }
         text = end + 1;
     }
-    wrapPlain = false;
     return y;
 }
 
@@ -718,7 +701,7 @@ static int Notes_Line(const char** cursor, char* line, size_t size, const char**
     return kind;
 }
 
-static float Draw_Notes(float x, float y, float width, float alpha) {
+static float Draw_Notes(float x, float y, float width) {
     char line[512];
     const char* p = langNotes[lang][0] ? langNotes[lang] : latestNotes;
     const char* q = langNotes[lang][0] ? "" : latestNotes;
@@ -747,17 +730,15 @@ static float Draw_Notes(float x, float y, float width, float alpha) {
                     continue;
                 }
                 textTrack = TRACK_CAPS;
-                y = Draw_Wrapped(FONT_BRAND, x, y + (first ? 0.0f : 22.0f), width, 28.0f, Col_Alpha(COL_WHITE, alpha), Text_Upper(text)) + 6.0f;
+                y = Draw_Wrapped(FONT_BRAND, x, y + (first ? 0.0f : 22.0f), width, 28.0f, COL_WHITE, Text_Upper(text)) + 6.0f;
                 textTrack = 0.0f;
                 break;
             case LINE_BULLET:
-                if (!notesDry) {
-                    Draw_Round(x + 1.0f, y + NOTES_LINE * 0.5f - 3.0f, 6.0f, 6.0f, 3.0f, Col_Alpha(COL_W40, alpha * Notes_Fade(y, NOTES_LINE)));
-                }
-                y = Draw_Wrapped(FONT_BODY, x + 20.0f, y, width - 20.0f, NOTES_LINE, Col_Alpha(COL_W85, alpha), text) + 8.0f;
+                Draw_Round(x + 1.0f, y + NOTES_LINE * 0.5f - 3.0f, 6.0f, 6.0f, 3.0f, COL_W40);
+                y = Draw_Wrapped(FONT_BODY, x + 20.0f, y, width - 20.0f, NOTES_LINE, COL_W85, text) + 8.0f;
                 break;
             default:
-                y = Draw_Wrapped(FONT_BODY, x, y, width, NOTES_LINE, Col_Alpha(COL_W85, alpha), text) + 8.0f;
+                y = Draw_Wrapped(FONT_BODY, x, y, width, NOTES_LINE, COL_W85, text) + 8.0f;
                 break;
         }
         first = false;

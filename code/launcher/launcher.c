@@ -99,47 +99,42 @@
 #define NAME_RUNES 96
 #define TEXT_INK 0.7f
 #define TEXT_INK_OUTFIT 0.42f
-#define COL_WIDE 1160.0f
+#define COL_WIDE 1184.0f
 #define COL_LEFT ((UI_W - COL_WIDE) * 0.5f)
-#define COL_W colW
-#define COL_X colX
+#define COL_W COL_WIDE
+#define COL_X COL_LEFT
 #define IN_X (COL_X + 24.0f)
-#define LOGO_X (COL_LEFT + 20.0f)
+#define LOGO_X COL_LEFT
 #define TOP_MID 31.0f
 #define BAR_H 62.0f
-#define BAR_R 14.0f
-#define CTRL_R (COL_LEFT + COL_WIDE - 9.0f)
-#define VIG_W 160
-#define VIG_H 90
-#define VIG_BASE 0.30f
-#define VIG_EDGE 0.45f
-#define FALL_H 150.0f
-#define FALL_A 0.7f
-#define FALL_STEPS 8
-#define SINK_TOP 430.0f
-#define SINK_BOTTOM 516.0f
+#define LIGHTS_Y 56.0f
+#define CTRL_R (WIN_R - CTRL_W * 2.0f - 10.0f)
+#define WIN_R (UI_W - 10.0f)
 #define CTRL_W 44.0f
 #define CTRL_H 36.0f
 #define CTRL_Y (TOP_MID - CTRL_H * 0.5f)
-#define PANEL_LOW 300.0f
+#define PANEL_LOW 316.0f
 #define PANEL_HIGH 80.0f
 #define PANEL_Y panelTop
 #define HEAD_H 48.0f
 #define BODY_TOP (PANEL_Y + HEAD_H)
-#define SIDE_W 360.0f
+#define SIDE_W 288.0f
 #define SIDE_X (COL_X + COL_W - 24.0f - SIDE_W)
-#define TEXT_W (SIDE_X - 48.0f - IN_X)
+#define TEXT_W (SIDE_X - 40.0f - IN_X)
 #define PANEL_END UI_H
 
 #define PLAY_H 52.0f
 #define PLAY_Y (PANEL_END - 24.0f - PLAY_H)
-#define BUTTON_R 8.0f
-#define PANEL_R 16.0f
-#define ROW_R 8.0f
+#define BUTTON_R 14.0f
+#define PILL 999.0f
+#define PANEL_R 20.0f
+#define ROW_R 12.0f
 #define SHAPE_MAX 72
+#define SHADE_STEPS 16
+#define SHADE_INK 0.045f
 #define LOGO 28.0f
 #define MORE_ICON 18.0f
-#define ITEM_R 6.0f
+#define ITEM_R 9.0f
 #define MENU_PAD 6.0f
 #define NOTES_LINE 24.0f
 #define CHECK_ICON 16.0f
@@ -154,39 +149,40 @@
 #define OPTS_ACTIONS 6
 #define CMD_GROUPS 9
 #define CMD_ROW 60.0f
+#define FIND_H 44.0f
+#define CHIP_H 30.0f
+#define SEG_H 40.0f
+#define GAME_ROW 54.0f
 #define OPTS_W 320.0f
 #define OPTS_ROW 40.0f
 #define OPTS_GAP 9.0f
-#define OPTS_X (COL_LEFT + COL_WIDE - OPTS_W)
+#define OPTS_X (CTRL_R - OPTS_W)
 #define OPTS_Y (BAR_H + 8.0f)
 #define OPTS_H (OPTS_ROW * OPTS_ROWS + MENU_PAD * 2.0f + OPTS_GAP)
 #define LANG_W 196.0f
-#define LANG_X (COL_LEFT + COL_WIDE - LANG_W)
+#define LANG_X (CTRL_R - LANG_W)
 #define LANG_H (OPTS_ROW * LANG_COUNT + MENU_PAD * 2.0f)
 #define GEAR_ICON 16.0f
 #define SEARCH_ICON 17.0f
 #define SRV_MAX 40
-#define SRV_SLOTS 12
 #define SHOT_MAX 48
-#define LIST_W (COL_W - 64.0f)
-#define MODE_X (IN_X + 560.0f)
 #define THUMB_W 64.0f
+#define THUMB_R 8.0f
+#define SOFT_W 160
+#define SOFT_LIGHT 74
+#define SOFT_PEAK 180
 #define SIDE_ROWS 3
-#define SIDE_ROW_H 66.0f
-#define SIDE_GAP 6.0f
 #define STEAM_ICON 17.0f
 #define DISCORD_ICON 17.0f
 #define SEAL_ICON 15.0f
 #define BOX_SEAL 18.0f
-#define ANIM_MAX 4
-#define ART_PAD 10.0f
-#define SIDE_LINE 17.0f
-#define SIDE_THUMB_W 52.0f
-#define SIDE_THUMB_H 38.0f
+#define ART_END 517.0f
+#define NEWS_LEAST 30
+#define JOIN_H 34.0f
 #define LOCAL_MAX 512
 #define LOCAL_ROW 56.0f
 #define BOX_W 600.0f
-#define BOX_R 14.0f
+#define BOX_R 20.0f
 #define COVER_H 184.0f
 #define BOX_BTN_H 40.0f
 #define BOX_FOOT 84.0f
@@ -205,10 +201,6 @@
 #define LIVE_API "https://www.quakeclub.com/api/server-live/"
 #define SITE_SERVER "https://www.quakeclub.com/browser/"
 #define SITE "https://www.quakeclub.com"
-#define PRO_W 560.0f
-#define PRO_COVER 132.0f
-#define PRO_AVATAR 92.0f
-#define PRO_TILE_H 70.0f
 #define PRO_TEXT 0x40000
 #define HUB_X COL_X
 #define HUB_W COL_W
@@ -218,7 +210,7 @@
 #define HUB_CW (HUB_W - 48.0f)
 #define HUB_PAD 24.0f
 #define HUB_SECTION 40.0f
-#define HUB_R 16.0f
+#define HUB_R 20.0f
 #define HUB_MODES 8
 #define HUB_SEASONS 3
 #define HUB_RANK_MODES 5
@@ -232,7 +224,7 @@
 #define HUB_DEMO_MINI 5
 #define HUB_DEMO_MODES 6
 #define DEMO_ROW 56.0f
-#define SRV_ROW 44.0f
+#define SRV_ROW 56.0f
 #define SRV_MODES 7
 #define DEMO_DAY 40.0f
 #define HUB_ROWS 128
@@ -254,16 +246,25 @@
 #define NAV_GAP 24.0f
 #define NAV_X (LOGO_X + 212.0f)
 #define NAV_PILL 12.0f
-#define FARO_DY 13.0f
+#define BASE_Y 540.0f
+#define TITLE_H 58.0f
+#define FRONT_MEN 8
+#define MAN_ROW 30.0f
+#define MAN_W 240.0f
+#define FRONT_EVERY 30000u
+#define MAN_FACE 24.0f
+#define BACK_MIN 900
+#define BACK_BYTES 0x400000
 #define PULL_MAX 40.0f
 #define ROLL_MAX 64
 #define TOAST_MAX 4
 #define TOAST_H 42.0f
 #define TOAST_LIFE 4.0f
-#define FR_W 300.0f
+#define FR_W 288.0f
 #define FR_X (COL_LEFT + COL_WIDE - FR_W)
-#define FR_Y cardTop
-#define FR_H (UI_H - FR_Y)
+#define FR_Y 100.0f
+#define FR_H 390.0f
+#define FR_RAIL 36.0f
 #define FR_HEAD HEAD_H
 #define FR_ROW 50.0f
 #define FR_ROW_GAME 68.0f
@@ -310,7 +311,8 @@
 #define VULKAN_NAME "quakezero-vulkan." GAME_ARCH GAME_EXT
 #define VULKAN_LEGACY "ioquakelive-vulkan." GAME_ARCH GAME_EXT
 #define BIN_DIR "bin/"
-#define GUIDE_ROW 56.0f
+#define GUIDE_LINE 18.0f
+#define GUIDE_GAP 12.0f
 #define GUIDE_STEPS 4
 #define MARK_HEAD 24.0f
 #define FIELD_H 44.0f
@@ -341,20 +343,21 @@
 
 #define COL_BLACK 0x000000FF
 #define COL_PURE 0xFFFFFFFF
-#define COL_PAGE 0x1A1815FF
-#define COL_P1 0x2F2B27FF
-#define COL_P2 0x393531FF
-#define COL_P3 0x44403BFF
-#define COL_P4 0x4F4A42FF
-#define COL_WHITE 0xF2F0E9FF
-#define COL_W85 0xF2F0E9E6
-#define COL_W70 0xA5A199FF
-#define COL_W40 0xA5A19999
-#define COL_DOT 0x7A766FFF
+#define COL_PAGE 0x131313FF
+#define COL_P1 0x1C1C1CFF
+#define COL_P2 0x252525FF
+#define COL_P3 0x2E2E2EFF
+#define COL_P4 0x383838FF
+#define COL_WHITE 0xF0F0F0FF
+#define COL_W85 0xF0F0F0E6
+#define COL_W70 0xA3A3A3FF
+#define COL_NAV 0xC4C4C4FF
+#define COL_W40 0xA3A3A399
+#define COL_DOT 0x666666FF
 #define COL_INK 0x141310FF
 #define COL_OK 0x5DB872FF
 #define COL_MAL 0xDC5C54FF
-#define COL_LINE 0x58534CFF
+#define COL_LINE 0x4D4D4DFF
 #define COL_GOLD 0xC8A95FFF
 #define COL_RED 0xD65A52FF
 #define COL_BLUE 0x4D86D9FF
@@ -371,11 +374,13 @@ enum {
     FONT_TEXT,
     FONT_BODY,
     FONT_SCORE,
+    FONT_BIG,
     FONT_SMALL,
     FONT_SMALLB,
     FONT_BOXNAME,
     FONT_BOXBTN,
     FONT_TINY,
+    FONT_HERO,
     FONT_SV_NAME,
     FONT_SV_SCORE,
     FONT_SV_HEAD,
@@ -389,7 +394,6 @@ enum {
     FONT_HUB_NAME,
     FONT_HUB_TITLE,
     FONT_HUB_DATA,
-    FONT_HUB_TAB,
     FONT_HUB_SEASON,
     FONT_HUB_SECTION,
     FONT_HUB_ASIDE,
@@ -409,7 +413,6 @@ enum {
     FONT_HUB_MARK,
     FONT_HUB_GLOBE,
     FONT_HUB_GLOBEB,
-    FONT_HUB_LINK,
     FONT_HUB_RANKNAME,
     FONT_HUB_RANKNUM,
     FONT_HUB_RANKSTAT,
@@ -429,6 +432,9 @@ enum {
     BTN_UPDATE,
     BTN_CRASH,
     BTN_SERVERS,
+    BTN_FRONT_JOIN,
+    BTN_FRONT_INFO,
+    BTN_NEWS,
     BTN_REND_0,
     BTN_REND_1,
     BTN_NEXT,
@@ -453,6 +459,8 @@ enum {
     BTN_LANG_LAST = BTN_LANG_0 + LANG_COUNT - 1,
     BTN_SIDE_0,
     BTN_SIDE_LAST = BTN_SIDE_0 + SIDE_ROWS - 1,
+    BTN_MAN_0,
+    BTN_MAN_MORE = BTN_MAN_0 + FRONT_MEN,
     BTN_PLR_0,
     BTN_PLR_LAST = BTN_PLR_0 + LIVE_MAX - 1,
     BTN_INV_0,
@@ -482,6 +490,7 @@ enum {
     BTN_HUB = BTN_HUB_ROW_0 + HUB_ROWS,
     BTN_FR_STEAM,
     BTN_FR_FOLD,
+    BTN_FR_RAIL,
     BTN_FR_JOIN_0,
     BTN_FR_ROW_0 = BTN_FR_JOIN_0 + FR_ROWS,
     BTN_FR_INV_0 = BTN_FR_ROW_0 + FR_ROWS,
@@ -628,8 +637,7 @@ extern const unsigned char launcherFlags[];
 
 static SDL_Window* window;
 static SDL_Renderer* renderer;
-static image_t hero, heroSoft, shade, logo, iconMore, iconCheck, iconSlash, iconGear, iconSteam, iconDiscord, iconPlay, iconSeal, iconSearch, iconSort;
-static float artX, artY, artMidX, artMidY, artGoalX, artGoalY;
+static image_t hero, logo, iconMore, iconCheck, iconSlash, iconGear, iconSteam, iconDiscord, iconPlay, iconSeal, iconSearch, iconSort;
 static float uiScale = 1.0f;
 static const float artBox[4] = {-12.0f, -26.0f, UI_W + 24.0f, UI_H + 24.0f};
 static const char* basePath = "";
@@ -697,19 +705,10 @@ static int rendererPref = -1;
 static SDL_AtomicInt vulkanState;
 static char** gameArgs;
 static int gameArgCount;
-static float introHeat, notesLow, thumbY, thumbH, dragStart, dragFrom, textTrack;
-static int dragMode;
-static float notesHeat, notesScroll, notesGoal, notesHeight, notesView, notesTop, notesPull;
+static float introHeat, dragStart, dragFrom, textTrack;
+static bool hubDrag;
+static float notesHeat;
 static float stepHeat = 1.0f, slideX, slideFade = 1.0f;
-static float xfX, xfY, xfS = 1.0f, xfA = 1.0f, xfCX, xfCY;
-typedef struct {
-    Uint64 at;
-    float top;
-} wave_t;
-static wave_t waveHub, waveSide;
-static const wave_t* waveNow;
-static int waveView = -1;
-static bool waveReady, waveServers;
 typedef struct {
     char key[48];
     float from, goal;
@@ -725,14 +724,11 @@ typedef struct {
 } toast_t;
 static toast_t toasts[TOAST_MAX];
 static bool checkAsked;
-static Uint64 pressAt[BTN_COUNT], shakeAt[BTN_COUNT];
-static int animIndex[ANIM_MAX], animCount;
 static bool runePlain;
 static int stepDir, stepFrom;
 static float setupBodyEnd;
 static Uint64 stepStart;
 static float panelTop = PANEL_LOW;
-static float colW = COL_WIDE, colX = COL_LEFT, cardTop = PANEL_LOW;
 static bool slideClip;
 static bool qlNameOn;
 static bool optsOpen, betaChannel, startMinimized, startupOn, autoTried, prefStartup, prefBeta, prefShortcut, prefDemos, demosOn, checkPending, trayOnGame;
@@ -785,7 +781,7 @@ typedef struct {
 } server_t;
 typedef struct {
     char map[32];
-    image_t img, mini;
+    image_t img, mini, soft;
     float heat;
 } shot_t;
 typedef struct {
@@ -843,11 +839,23 @@ static Uint64 serversWhen;
 static bool serversLoaded, serversFailed;
 static char serversText[65536];
 static server_t boxServer;
-static bool boxOpen, boxForeign, boxInvite, liveLoaded, liveFailed, liveAgain, liveNextForeign;
+static bool boxOpen, boxForeign, boxInvite, liveLoaded, liveFailed, liveAgain;
 static Uint64 boxInviteId[BOX_INVITES], boxInvited[64];
 static int boxInvitedCount;
 static float boxHeat, boxGoal, boxView, boxMost, boxPull;
 static player_t livePlayers[LIVE_MAX], liveNext[LIVE_MAX];
+typedef struct {
+    player_t men[LIVE_MAX];
+    int count, score[2];
+    char game[24], addr[48];
+} live_t;
+static live_t frontLive;
+static char frontAsked[48];
+static Uint64 frontAskedAt;
+static float frontHeat, frontDim;
+static bool frontClub;
+static bool Front_Due(void);
+static const listed_t* Front_Server(void);
 static int liveCount, liveNextCount, liveScore[2], liveNextScore[2], boxWant;
 static char liveGame[24], liveNextGame[24], liveNextAddr[48];
 static char liveText[65536];
@@ -871,7 +879,6 @@ static HANDLE instanceLock;
 #else
 static int instanceLock = -1;
 #endif
-static bool notesDry;
 
 static SDL_AtomicInt checkState;
 static SDL_AtomicInt seasonRemote;
@@ -888,7 +895,15 @@ static SDL_AtomicInt notesReady, checkAlive, checkStop;
 
 static setup_t setup;
 static int setupSaved;
-static bool wrapPlain;
+static int wrapMost;
+static image_t backNow, backOld;
+static char backMap[32], backLast[32], backJob[32], frontAddr[48];
+static float backHeat;
+static SDL_AtomicInt backState;
+static SDL_Thread* backThread;
+static unsigned char* backPixels;
+static int backW, backH;
+static bool frWide, frRail, srvClub;
 static SDL_AtomicInt jobRun, jobKb, jobStop, pickState, jobTotal, jobPhase, jobFail;
 static SDL_Thread* jobThread;
 static int jobKind;
@@ -980,6 +995,7 @@ static unsigned Rd32(const unsigned char* p) {
 #include "parts/data.c"
 #include "parts/app.c"
 #include "parts/home.c"
+#include "parts/front.c"
 #include "parts/sort.c"
 #include "parts/hub_views.c"
 #include "parts/servers.c"

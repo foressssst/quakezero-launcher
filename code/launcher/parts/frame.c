@@ -1,6 +1,6 @@
 static void Draw_Report(void) {
     float e = reportHeat * reportHeat * (3.0f - 2.0f * reportHeat);
-    float x, y, lx, lw, rx, rw, ty, th = 140.0f, fy, iy, cx, cy, ry, fx, by;
+    float x, y, lx, lw, rx, rw, ty, th = 140.0f, fy, iy, cx, cy, ry, fx, by, pad;
     bool sending = SDL_GetAtomicInt(&reportState) == REPORT_SENDING, full = reportImageCount >= REPORT_IMAGES;
     char line[REPORT_TEXT + 16];
     int i;
@@ -16,15 +16,15 @@ static void Draw_Report(void) {
     rw = x + REPORT_W - REPORT_PAD - rx;
     slideFade = e;
     Draw_Rect(0.0f, 0.0f, UI_W, UI_H, Col_Alpha(COL_BLACK, 0.6f * e));
-    Draw_Round(x, y, REPORT_W, REPORT_H, BOX_R, COL_P2);
-    Draw_Caps(FONT_PANEL, lx, y + 40.0f, COL_WHITE, T(TXT_REPORT_TITLE), 1.2f);
-    Draw_Rect(lx, y + 70.0f, REPORT_W - REPORT_PAD * 2.0f, 1.0f, COL_LINE);
+    Draw_Dialog(x, y, REPORT_W, REPORT_H);
+    Draw_Strip(x, y, REPORT_W, COL_P2);
+    Draw_Caps(FONT_PANEL, lx, y + HEAD_H * 0.5f, COL_WHITE, T(TXT_REPORT_TITLE), TRACK_HEAD);
     if (!reportOpen) {
         Buttons_Hide(BTN_REPORT_TEXT, BTN_REPORT_CANCEL);
     }
 
-    Draw_Text(FONT_SMALLB, lx, Text_Mid(FONT_SMALLB, y + 96.0f), COL_W85, T(TXT_REPORT_WHAT), -1);
-    ty = y + 110.0f;
+    Draw_Text(FONT_SMALLB, lx, Text_Mid(FONT_SMALLB, y + 82.0f), COL_W85, T(TXT_REPORT_WHAT), -1);
+    ty = y + 96.0f;
     Report_Field(BTN_REPORT_TEXT, lx, ty, lw, th, reportFocus == 0);
     Report_Clip(lx + 2.0f, ty + 2.0f, lw - 4.0f, th - 4.0f);
     if (reportText[0]) {
@@ -48,8 +48,9 @@ static void Draw_Report(void) {
     Draw_Text(FONT_BODY, lx + 14.0f, Text_Mid(FONT_BODY, fy + 20.0f), COL_WHITE, line, -1);
 
     iy = fy + 56.0f;
-    fx = lx + Draw_Button(BTN_REPORT_ATTACH, lx, iy, T(TXT_REPORT_ATTACH), false, !full && !sending) + 10.0f;
-    Draw_Button(BTN_REPORT_RECENT, fx, iy, T(TXT_REPORT_RECENT), false, !full && !sending);
+    pad = SDL_clamp(20.0f - (Button_Width(T(TXT_REPORT_ATTACH)) + Button_Width(T(TXT_REPORT_RECENT)) + 10.0f - lw) * 0.25f, 8.0f, 20.0f);
+    fx = lx + Draw_ButtonPad(BTN_REPORT_ATTACH, lx, iy, T(TXT_REPORT_ATTACH), false, !full && !sending, pad) + 10.0f;
+    Draw_ButtonPad(BTN_REPORT_RECENT, fx, iy, T(TXT_REPORT_RECENT), false, !full && !sending, pad);
     Draw_Text(FONT_BODY, lx, Text_Mid(FONT_BODY, iy + BOX_BTN_H + 18.0f), COL_W70, T(TXT_REPORT_LIMIT), -1);
     cx = lx;
     cy = iy + BOX_BTN_H + 34.0f;
@@ -85,20 +86,20 @@ static void Draw_Report(void) {
             cy += 38.0f;
         }
         Button_Set(BTN_REPORT_IMG_0 + i, cx, cy, w, 32.0f, !sending);
-        Draw_Round(cx, cy, w, 32.0f, ITEM_R, Col_Mix(COL_P3, COL_P4, heat[BTN_REPORT_IMG_0 + i]));
+        Draw_Round(cx, cy, w, 32.0f, PILL, Col_Mix(COL_P3, COL_P4, heat[BTN_REPORT_IMG_0 + i]));
         Draw_Text(FONT_BODY, cx + 12.0f, Text_Mid(FONT_BODY, cy + 16.0f), COL_W85, shown, -1);
         Draw_Text(FONT_BODY, cx + w - 22.0f, Text_Mid(FONT_BODY, cy + 16.0f), COL_WHITE, "\xc3\x97", -1);
         cx += w + 8.0f;
     }
 
-    ry = y + 90.0f;
+    ry = y + 76.0f;
     if (reportPreview) {
         float viewH = 300.0f, top;
 
         for (i = 0; i < REPORT_CHECKS; i++) {
             Button_Set(BTN_REPORT_CHK_0 + i, 0.0f, 0.0f, 0.0f, 0.0f, false);
         }
-        Draw_Round(rx, ry, rw, viewH, ITEM_R, COL_P1);
+        Draw_Round(rx, ry, rw, viewH, ITEM_R, COL_PAGE);
         Report_Clip(rx + 2.0f, ry + 2.0f, rw - 4.0f, viewH - 4.0f);
         top = ry + 12.0f - reportScroll;
         reportViewH = Report_Lines(FONT_BODY, rx + 14.0f, top, rw - 28.0f, 22.0f, COL_W85, reportView.data ? reportView.data : "") - top + 12.0f;
@@ -123,12 +124,10 @@ static void Draw_Report(void) {
                 Draw_Round(rx, ry + 11.0f, 22.0f, 22.0f, 6.0f, COL_WHITE);
                 Draw_Spin(&iconCheck, rx + 3.0f, ry + 14.0f, 0.0f, COL_INK);
             } else {
-                Draw_Round(rx, ry + 11.0f, 22.0f, 22.0f, 6.0f, COL_P1);
+                Draw_Round(rx, ry + 11.0f, 22.0f, 22.0f, 6.0f, COL_PAGE);
                 Draw_RoundLine(rx, ry + 11.0f, 22.0f, 22.0f, 6.0f, COL_W40);
             }
-            wrapPlain = true;
             end = Draw_Wrapped(FONT_BODY, rx + 36.0f, ry + 10.0f, rw - 36.0f, REPORT_LINE, reportChecks[i] ? COL_WHITE : COL_W70, T(reportLabels[i]));
-            wrapPlain = false;
             reportRowH[i] = end - ry + 10.0f;
             ry += h + 4.0f;
         }
@@ -143,11 +142,9 @@ static void Draw_Report(void) {
         Draw_Text(FONT_SMALLB, rx, Text_Mid(FONT_SMALLB, by + 14.0f), Col_Mix(COL_W85, COL_WHITE, hot), T(TXT_REPORT_PREVIEW), -1);
         Draw_Rect(rx, by + 25.0f, w, 1.0f, Col_Mix(COL_W40, COL_WHITE, hot));
     }
-    wrapPlain = true;
     Draw_Wrapped(FONT_BODY, rx, by + 40.0f, rw, REPORT_LINE, COL_W70, T(TXT_REPORT_PRIVACY));
-    wrapPlain = false;
 
-    Draw_Rect(lx, y + REPORT_H - 74.0f, REPORT_W - REPORT_PAD * 2.0f, 1.0f, COL_LINE);
+    Draw_Hair(lx, y + REPORT_H - 74.0f, REPORT_W - REPORT_PAD * 2.0f, COL_RING);
     {
         const char* send = T(TXT_REPORT_SEND);
         const char* cancel = T(TXT_REPORT_CANCEL);
@@ -174,27 +171,17 @@ static void Draw_Frame(void) {
     float veil = (1.0f - introHeat) * (1.0f - introHeat), fade = SDL_clamp(1.0f - hubHeat / 0.4f, 0.0f, 1.0f);
 
     Draw_Page();
-    Draw_Art();
+    Draw_Back();
     if (Snow_Wanted()) {
         Snow_Draw();
     } else {
         snowLast = 0;
     }
-    if (heroSoft.tex && SDL_max(hubHeat, boxHeat) > 0.0f) {
-        float soft = SDL_max(hubHeat, boxHeat);
-
-        Draw_Hero(&heroSoft, soft * (2.0f - soft));
-        Draw_Image(&shade, 0.0f, 0.0f, UI_W, UI_H, soft * (2.0f - soft));
-    }
-    if (hubHeat > 0.0f) {
-        Draw_Rect(0.0f, 0.0f, UI_W, UI_H, Col_Alpha(COL_BLACK, 0.68f * hubHeat * (2.0f - hubHeat)));
-    }
     Buttons_Hide(BTN_SIDE_0, BTN_COUNT - 1);
-    buttons[BTN_SERVERS].visible = false;
+    Buttons_Hide(BTN_SERVERS, BTN_NEWS);
     if (hubHeat <= 0.4f || !hubFonts) {
-        Draw_Panel();
         if (install.active || setup.step != STEP_NONE) {
-            notesHeight = notesView = 0.0f;
+            Draw_Panel();
             if (install.active) {
                 Draw_Install();
             } else {
@@ -208,7 +195,7 @@ static void Draw_Frame(void) {
     }
     if (hubHeat > 0.0f) {
         Buttons_Hide(BTN_PLAY, BTN_OPT_D);
-        Buttons_Hide(BTN_SIDE_0, BTN_SIDE_LAST);
+        Buttons_Hide(BTN_SIDE_0, BTN_MAN_MORE);
     }
     Hub_Draw();
     Draw_Top();
@@ -218,7 +205,7 @@ static void Draw_Frame(void) {
     Draw_Languages();
     if (boxOpen) {
         Buttons_Hide(BTN_PLAY, BTN_OPTS);
-        Buttons_Hide(BTN_MENU_0, BTN_SIDE_LAST);
+        Buttons_Hide(BTN_MENU_0, BTN_MAN_MORE);
         Buttons_Hide(BTN_FR_STEAM, BTN_FR_PANEL);
     }
     Draw_Box();
@@ -226,7 +213,6 @@ static void Draw_Frame(void) {
         Buttons_Hide(0, BTN_REPORT_TEXT - 1);
     }
     Draw_Report();
-    Draw_Flashes();
     Draw_Toasts();
     if (veil > 0.0f) {
         Draw_Rect(0.0f, 0.0f, UI_W, UI_H, Col_Alpha(COL_BLACK, veil));
@@ -244,28 +230,8 @@ static bool Ease(float* value, float goal, float step) {
     return true;
 }
 
-static bool Art_Follow(float dt) {
-    float mx = 0.0f, my = 0.0f, k = 1.0f - SDL_expf(-dt * 7.0f);
-
-    if (SDL_GetMouseFocus() == window) {
-        SDL_GetMouseState(&mx, &my);
-        artGoalX = SDL_clamp(mx / uiScale / UI_W - 0.5f, -0.5f, 0.5f) * -16.0f;
-        artGoalY = SDL_clamp(my / uiScale / UI_H - 0.5f, -0.5f, 0.5f) * -12.0f;
-    }
-    artMidX += (artGoalX - artMidX) * k;
-    artMidY += (artGoalY - artMidY) * k;
-    artX += (artMidX - artX) * k;
-    artY += (artMidY - artY) * k;
-    if (SDL_fabsf(artGoalX - artMidX) + SDL_fabsf(artGoalY - artMidY) + SDL_fabsf(artGoalX - artX) + SDL_fabsf(artGoalY - artY) < 0.01f) {
-        artX = artMidX = artGoalX;
-        artY = artMidY = artGoalY;
-        return false;
-    }
-    return true;
-}
-
 static bool Hub_Update(float dt) {
-    bool moving = Ease(&hubHeat, hubOpen ? 1.0f : 0.0f, dt * 1.7f), hued;
+    bool moving = Ease(&hubHeat, hubOpen ? 1.0f : 0.0f, dt * 2.4f), hued;
     int i, v = Hub_View();
 
     if (hubHeat < 1.0f || hubShown < 0) {
@@ -354,8 +320,7 @@ static bool Heat_Update(float dt, bool notes) {
     moving |= Ease(&optsHeat, optsOpen ? 1.0f : 0.0f, dt * 7.0f);
     moving |= Ease(&langHeat, langOpen ? 1.0f : 0.0f, dt * 7.0f);
     moving |= Hub_Update(dt);
-    moving |= Anim_Update();
-    moving |= Art_Follow(dt);
+    moving |= SDL_GetTicks() < rollUntil;
     moving |= Toast_Update(dt);
     for (i = 0; i < shotCount; i++) {
         moving |= Ease(&shots[i].heat, 1.0f, dt * 4.0f);
@@ -368,7 +333,6 @@ static bool Heat_Update(float dt, bool notes) {
     moving |= Ease(&boxHeat, boxOpen ? 1.0f : 0.0f, dt * 6.0f);
     moving |= Ease(&reportHeat, reportOpen ? 1.0f : 0.0f, dt * 6.0f);
     moving |= Pull_Decay(&boxPull, dt);
-    moving |= Pull_Decay(&notesPull, dt);
     d = boxGoal + boxPull - boxView;
     if (SDL_fabsf(d) < 0.5f) {
         boxView = boxGoal + boxPull;
@@ -378,15 +342,11 @@ static bool Heat_Update(float dt, bool notes) {
     }
     moving |= Ease(&introHeat, 1.0f, dt * 3.0f);
     moving |= Ease(&notesHeat, notes ? 1.0f : 0.0f, dt * 4.0f);
+    moving |= Ease(&backHeat, 1.0f, dt * 2.4f);
+    moving |= Ease(&frontHeat, 1.0f, dt * 5.0f);
+    moving |= Ease(&frontDim, Front_HasMen() ? 1.0f : 0.0f, dt * 4.0f);
     if (stepHeat < 1.0f) {
         stepHeat = SDL_min(1.0f, (float)(SDL_GetTicksNS() - stepStart) / 500000000.0f);
-        moving = true;
-    }
-    d = notesGoal + notesPull - notesScroll;
-    if (SDL_fabsf(d) < 0.5f) {
-        notesScroll = notesGoal + notesPull;
-    } else {
-        notesScroll += d * SDL_min(1.0f, dt * 16.0f);
         moving = true;
     }
     return moving;
@@ -438,42 +398,10 @@ static SDL_HitTestResult SDLCALL Window_HitTest(SDL_Window* win, const SDL_Point
 
     (void)win;
     (void)data;
-    if (optsOpen || langOpen || Button_At(x, y) >= 0) {
-        return SDL_HITTEST_NORMAL;
-    }
-    if (notesHeight > notesView + 0.5f && x >= COL_X && x < SIDE_X - 24.0f && y >= BODY_TOP) {
+    if (Menus_Open() || Button_At(x, y) >= 0) {
         return SDL_HITTEST_NORMAL;
     }
     return SDL_HITTEST_DRAGGABLE;
-}
-
-static void Notes_Scroll(float amount) {
-    notesGoal = Scroll_Edge(notesGoal + amount, notesHeight - notesView, &notesPull);
-}
-
-static bool Feed_Grab(float x, float y) {
-    if (setup.step != STEP_NONE || install.active || notesHeight <= notesView + 0.5f || x < COL_X ||
-        x >= SIDE_X - 24.0f || y < notesTop || y >= notesLow) {
-        return false;
-    }
-    dragMode = x >= IN_X + TEXT_W - 20.0f && y >= thumbY && y < thumbY + thumbH ? 2 : 1;
-    dragStart = y;
-    dragFrom = notesGoal;
-    SDL_CaptureMouse(true);
-    return true;
-}
-
-static void Feed_Drag(float y) {
-    float d = y - dragStart;
-
-    if (dragMode == 2) {
-        d *= (notesHeight - notesView) / SDL_max(1.0f, notesView - thumbH);
-    } else {
-        d = -d;
-    }
-    notesGoal = dragFrom;
-    Notes_Scroll(d);
-    notesScroll = notesGoal;
 }
 
 static void Option_Pick(int i) {
@@ -551,9 +479,9 @@ static void Box_Show(const server_t* s, bool foreign) {
     boxInvite = false;
     boxInvitedCount = 0;
     boxGoal = boxView = 0.0f;
-    liveLoaded = false;
     liveFailed = false;
     liveCount = 0;
+    liveLoaded = Live_FromFront();
     liveAgain = true;
     Live_Poll();
 }
@@ -591,13 +519,6 @@ static void Box_See(void) {
     SDL_OpenURL(url);
 }
 
-static bool Play_Refused(float x, float y) {
-    const button_t* b = &buttons[BTN_PLAY];
-
-    return !b->visible && hubHeat <= 0.0f && !boxOpen && gameFound && !install.active && setup.step == STEP_NONE && !Update_Busy() &&
-           !steamLaunch && x >= b->x && x < b->x + b->w && y >= b->y && y < b->y + b->h;
-}
-
 static void Lang_Pick(int id) {
     Lang_Use(id);
     langChosen = true;
@@ -608,8 +529,7 @@ static void Lang_Pick(int id) {
 static bool Button_Press(int index) {
     bool wasOpts = optsOpen, wasLang = langOpen;
 
-    optsOpen = false;
-    langOpen = false;
+    Menus_Close();
     if (index >= BTN_REPORT_TEXT && index <= BTN_REPORT_CANCEL) {
         Report_Press(index);
         return false;
@@ -667,7 +587,21 @@ static bool Button_Press(int index) {
         if (index - BTN_SIDE_0 < sideCount && sidePick[index - BTN_SIDE_0] < srvCount) {
             const listed_t* l = &srvList[sidePick[index - BTN_SIDE_0]];
 
-            Box_Show(&l->s, !l->club);
+            if (!SDL_strcmp(l->s.addr, frontAddr)) {
+                Box_Show(&l->s, !l->club);
+            } else {
+                SDL_strlcpy(frontAddr, l->s.addr, sizeof(frontAddr));
+            }
+        }
+        return false;
+    }
+    if (index >= BTN_MAN_0 && index <= BTN_MAN_MORE) {
+        const player_t* pl = index < BTN_MAN_MORE ? &frontLive.men[index - BTN_MAN_0] : NULL;
+
+        if (pl && pl->steamId[0] && Club_On()) {
+            Hub_Open(HUB_PROFILE, pl->steamId);
+        } else if (Front_Server()) {
+            Box_Show(&Front_Server()->s, !Front_Server()->club);
         }
         return false;
     }
@@ -729,6 +663,20 @@ static bool Button_Press(int index) {
                 demosOn = Demos_On();
             }
             break;
+        case BTN_FRONT_JOIN:
+            if (Front_Server() && Join_Ready()) {
+                SDL_strlcpy(joinNow, Front_Server()->s.addr, sizeof(joinNow));
+            }
+            break;
+        case BTN_FRONT_INFO:
+            if (Front_Server()) {
+                Box_Show(&Front_Server()->s, !Front_Server()->club);
+            }
+            break;
+        case BTN_NEWS:
+            hubGoal[HUB_NEWS] = hubView[HUB_NEWS] = 0.0f;
+            Hub_Open(HUB_NEWS, NULL);
+            break;
         case BTN_SERVERS:
             hubGoal[HUB_SERVERS] = hubView[HUB_SERVERS] = 0.0f;
             Hub_Open(HUB_SERVERS, NULL);
@@ -745,7 +693,6 @@ static bool Button_Press(int index) {
                 if (Game_Start()) {
                     return true;
                 }
-                shakeAt[BTN_PLAY] = Anim_Now();
                 Toast(T(TXT_TOAST_START));
             }
             break;
@@ -829,9 +776,8 @@ static bool Key_Press(SDL_Keycode key) {
         }
         return false;
     }
-    if (optsOpen || langOpen) {
-        optsOpen = false;
-        langOpen = false;
+    if (Menus_Open()) {
+        Menus_Close();
         return false;
     }
     if (hubOpen) {
@@ -860,14 +806,6 @@ static bool Key_Press(SDL_Keycode key) {
         case SDLK_RETURN:
         case SDLK_KP_ENTER:
             return Button_Press(BTN_PLAY);
-        case SDLK_UP:
-        case SDLK_DOWN:
-            Notes_Scroll(key == SDLK_DOWN ? 72.0f : -72.0f);
-            break;
-        case SDLK_PAGEUP:
-        case SDLK_PAGEDOWN:
-            Notes_Scroll((key == SDLK_PAGEDOWN ? 1.0f : -1.0f) * (notesView - 48.0f));
-            break;
         default:
             break;
     }
