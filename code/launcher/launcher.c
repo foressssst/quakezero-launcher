@@ -148,7 +148,9 @@
 #endif
 #define OPTS_ACTIONS 6
 #define CMD_GROUPS 9
-#define CMD_ROW 60.0f
+#define CMD_SIDE 236.0f
+#define CMD_CAT 40.0f
+#define CMD_LINE 22.0f
 #define FIND_H 44.0f
 #define CHIP_H 30.0f
 #define SEG_H 40.0f
@@ -747,6 +749,7 @@ typedef struct {
     const char* range;
     const char* text[LANG_COUNT];
     int group;
+    float high;
 } command_t;
 
 typedef struct {

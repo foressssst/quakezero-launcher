@@ -266,6 +266,10 @@ static const commandTip_t cmdTips[] = {
     {"r_latencyStats", "1", TXT_TIP_LATENCY},
 };
 
+#define CMD_TIPS ((int)SDL_arraysize(cmdTips))
+
+static command_t cmdTip[SDL_arraysize(cmdTips)];
+
 static bool Cmd_Load(void) {
     static const int order[LANG_COUNT] = {LANG_EN, LANG_ES, LANG_PT, LANG_RU, LANG_DE, LANG_ZH, LANG_JA};
     uLongf size;
@@ -353,27 +357,104 @@ static bool Cmd_Match(const command_t* c) {
     if (cmdText[0]) {
         return SDL_strcasestr(c->name, cmdText) || SDL_strcasestr(Cmd_Text(c), cmdText) || SDL_strcasestr(c->text[LANG_EN], cmdText);
     }
-    return c->group == cmdGroup;
+    return true;
 }
 
-static float Cmd_TipHeight(const char* text, float w) {
-    return SDL_max(CMD_ROW, 36.0f + Para_Height(FONT_HUB_BIO, w - 32.0f, 24.0f, text));
-}
-
-static void Cmd_Row(int index, const char* copy, const char* head, const char* aside, const char* text, float x, float ry, float w, float h) {
-    float hot = Hub_Hit(HIT_COMMAND, index, copy, x, ry, w, h), side = 0.0f;
-
-    Hub_RowBack(x, ry, w, h, hot);
-    if (aside && aside[0]) {
-        side = Text_Width(FONT_HUB_BIO, aside, -1);
-        Draw_Text(FONT_HUB_BIO, x + w - 16.0f - side, Text_Mid(FONT_HUB_BIO, ry + 20.0f), tone.ink2, aside, -1);
+static float Cmd_High(command_t* c, float w) {
+    if (c->high <= 0.0f) {
+        c->high = 52.0f + Para_Height(FONT_HUB_BIO, w - 32.0f, CMD_LINE, Cmd_Text(c));
     }
-    Draw_Text(FONT_SV_LIST, x + 16.0f, Text_Mid(FONT_SV_LIST, ry + 20.0f), hot > 0.0f ? COL_WHITE : tone.ink,
-              Text_Fit(FONT_SV_LIST, head, w - 48.0f - side), -1);
-    if (h > CMD_ROW) {
-        Draw_Para(FONT_HUB_BIO, x + 16.0f, ry + 30.0f, w - 32.0f, 24.0f, tone.ink2, text);
-    } else {
-        Draw_Text(FONT_HUB_BIO, x + 16.0f, Text_Mid(FONT_HUB_BIO, ry + 42.0f), tone.ink2, Text_Fit(FONT_HUB_BIO, text, w - 32.0f), -1);
+    return c->high;
+}
+
+static void Cmd_Range(const char* text, char* out, size_t size) {
+    size_t n = 0;
+
+    out[0] = '\0';
+    while (*text && n + 8 < size) {
+        if (*text == '|') {
+            n = SDL_strlcat(out, " | ", size);
+            text++;
+        } else if (!SDL_strncmp(text, " to ", 4)) {
+            n = SDL_strlcat(out, " \xe2\x80\x93 ", size);
+            text += 4;
+        } else {
+            out[n++] = *text++;
+            out[n] = '\0';
+        }
+    }
+}
+
+static void Cmd_Row(int index, const command_t* c, const char* copy, float x, float ry, float w, float h, bool last) {
+    float hot = Hub_Hit(HIT_COMMAND, index, copy, x, ry, w, h), right = x + w - 16.0f, mid = ry + 24.0f, name;
+    Uint32 pill = Col_Mix(tone.p3, tone.p4, hot);
+
+    Hub_RowBack(x, ry + 3.0f, w, h - 6.0f, hot * 0.6f);
+    if (c->def && c->def[0]) {
+        const char* text = Text_Fit(FONT_HUB_BIO, c->def, w * 0.36f);
+        float pw = SDL_max(Text_Width(FONT_HUB_BIO, text, -1) + 22.0f, 34.0f);
+
+        right -= pw;
+        Draw_Round(right, mid - 12.0f, pw, 24.0f, PILL, pill);
+        Draw_Text(FONT_HUB_BIO, right + (pw - Text_Width(FONT_HUB_BIO, text, -1)) * 0.5f, Text_Mid(FONT_HUB_BIO, mid), tone.ink, text, -1);
+        right -= 12.0f;
+    }
+    if (c->range && c->range[0]) {
+        char range[96];
+
+        Cmd_Range(c->range, range, sizeof(range));
+        right -= Text_Width(FONT_HUB_BIO, range, -1);
+        Draw_Text(FONT_HUB_BIO, right, Text_Mid(FONT_HUB_BIO, mid), tone.ink2, range, -1);
+        right -= 12.0f;
+    }
+    name = Text_Width(FONT_SV_LIST, c->name, -1);
+    Draw_Text(FONT_SV_LIST, x + 16.0f, Text_Mid(FONT_SV_LIST, mid), COL_WHITE, Text_Fit(FONT_SV_LIST, c->name, right - x - 16.0f), -1);
+    if (hot > 0.0f && x + 16.0f + name + 30.0f < right) {
+        Draw_CopyIcon(x + 16.0f + name + 14.0f, mid, Col_Alpha(tone.ink2, hot), Col_Mix(tone.p2, tone.p3, hot * 0.6f));
+    }
+    Draw_Para(FONT_HUB_BIO, x + 16.0f, ry + 38.0f, w - 32.0f, CMD_LINE, tone.ink2, Cmd_Text(c));
+    if (!last) {
+        Draw_Hair(x + 16.0f, ry + h - 1.0f, w - 32.0f, COL_RING);
+    }
+}
+
+static void Cmd_Tips(void) {
+    int i, k;
+
+    for (i = 0; i < CMD_TIPS; i++) {
+        cmdTip[i].name = cmdTips[i].name;
+        cmdTip[i].def = cmdTips[i].value;
+        for (k = 0; k < LANG_COUNT; k++) {
+            cmdTip[i].text[k] = textsLang[k][cmdTips[i].tip];
+        }
+    }
+}
+
+static void Cmd_Count(int* counts, float w) {
+    static int wasLang = -1;
+    static float wasScale, wasWide;
+    int i;
+
+    if (wasLang != lang || wasScale != uiScale || wasWide != w) {
+        wasLang = lang;
+        wasScale = uiScale;
+        wasWide = w;
+        Cmd_Tips();
+        for (i = 0; i < CMD_TIPS; i++) {
+            cmdTip[i].high = 0.0f;
+        }
+        for (i = 0; i < cmdCount; i++) {
+            cmdList[i].high = 0.0f;
+        }
+    }
+    SDL_memset(counts, 0, sizeof(*counts) * CMD_GROUPS);
+    counts[0] = cmdText[0] ? 0 : CMD_TIPS;
+    for (i = 0; i < cmdCount; i++) {
+        int group = cmdList[i].group;
+
+        if (group > 0 && group < CMD_GROUPS && Cmd_Match(&cmdList[i])) {
+            counts[group]++;
+        }
     }
 }
 
@@ -388,84 +469,92 @@ static void Hub_ClipFrom(float from) {
     hubClipTop = from;
 }
 
-static float Cmd_List(float y) {
-    float x = HUB_IN + HUB_PAD, w = HUB_CW - HUB_PAD * 2.0f, ty, body;
-    char copy[48], aside[96];
-    int i, k = 0, shown = 0;
+static float Cmd_Rows(float y, float x, float w, bool draw) {
+    bool tips = !cmdText[0] && cmdGroup == 0;
+    command_t* list = tips ? cmdTip : cmdList;
+    float h;
+    int i, last = -1, count = tips ? CMD_TIPS : cmdCount;
+    char copy[64];
 
-    if (!cmdText[0] && cmdGroup == 0) {
-        int count = (int)SDL_arraysize(cmdTips);
-        float total = 0.0f, ry;
+    for (i = count - 1; draw && last < 0 && i >= 0; i--) {
+        last = tips || (Cmd_Match(&list[i]) && (cmdText[0] || list[i].group == cmdGroup)) ? i : -1;
+    }
+    for (i = 0; i < count; i++) {
+        command_t* c = &list[i];
 
-        for (i = 0; i < count; i++) {
-            total += Cmd_TipHeight(T(cmdTips[i].tip), w);
+        if (!tips && !(cmdText[0] ? Cmd_Match(c) : c->group == cmdGroup)) {
+            continue;
         }
-        ty = Hub_Card(y, HUB_PAD * 2.0f + total, NULL, NULL);
-        ry = ty;
-        for (i = 0; i < count; i++) {
-            float h = Cmd_TipHeight(T(cmdTips[i].tip), w);
-
-            if (Hub_Visible(ry, h)) {
-                SDL_snprintf(copy, sizeof(copy), "%s %s", cmdTips[i].name, cmdTips[i].value);
-                Cmd_Row(i, copy, copy, NULL, T(cmdTips[i].tip), x, ry, w, h);
+        h = Cmd_High(c, w);
+        if (draw && Hub_Visible(y, h)) {
+            if (tips) {
+                SDL_snprintf(copy, sizeof(copy), "%s %s", c->name, c->def);
+            } else {
+                SDL_strlcpy(copy, c->name, sizeof(copy));
             }
-            ry += h;
+            Cmd_Row(i, c, copy, x, y, w, h, i == last);
         }
-        return ty + total + HUB_PAD + 24.0f;
+        y += h;
     }
-    if (Cmd_Load()) {
-        for (i = 0; i < cmdCount; i++) {
-            shown += Cmd_Match(&cmdList[i]);
-        }
-    }
-    if (!shown) {
-        const char* note = T(TXT_CMD_EMPTY);
+    return y;
+}
 
-        body = Hub_Empty(0.0f, 0.0f, w, note, false);
-        Hub_Card(y, HUB_PAD * 2.0f + body, NULL, NULL);
-        Hub_Empty(x, y + HUB_PAD, w, note, true);
-        return y + HUB_PAD * 2.0f + body;
-    }
-    ty = Hub_Card(y, HUB_PAD * 2.0f + (float)shown * CMD_ROW, NULL, NULL);
-    for (i = 0; i < cmdCount; i++) {
-        const command_t* c = &cmdList[i];
-        float ry;
+static void Cmd_Groups(const int* names, const int* counts, float y) {
+    char num[16];
+    int i;
 
-        if (!Cmd_Match(c)) {
-            continue;
+    for (i = 0; i < CMD_GROUPS; i++) {
+        bool on = !cmdText[0] && cmdGroup == i;
+        float top = y + (CMD_CAT + 6.0f) * (float)i, mid = top + CMD_CAT * 0.5f, hot = hubLive ? heat[BTN_HUB_MODE_0 + i] : 0.0f, nw;
+        Uint32 ink = on ? COL_INK : Col_Mix(tone.ink2, tone.ink, hot);
+
+        Draw_Round(HUB_IN, top, CMD_SIDE, CMD_CAT, BUTTON_R, on ? tone.ink : Col_Mix(tone.p2, tone.p3, hot));
+        SDL_snprintf(num, sizeof(num), "%d", counts[i]);
+        nw = counts[i] ? SDL_max(Text_Width(FONT_HUB_RANKSTAT, num, -1) + 16.0f, 32.0f) : 0.0f;
+        Draw_Text(FONT_HUB_BIO, HUB_IN + 16.0f, Text_Mid(FONT_HUB_BIO, mid), ink, Text_Fit(FONT_HUB_BIO, T(names[i]), CMD_SIDE - 40.0f - nw), -1);
+        if (counts[i]) {
+            Draw_Round(HUB_IN + CMD_SIDE - 12.0f - nw, mid - 10.0f, nw, 20.0f, PILL, on ? Col_Alpha(COL_INK, 0.12f) : tone.p1);
+            Hub_Center(FONT_HUB_RANKSTAT, HUB_IN + CMD_SIDE - 12.0f - nw * 0.5f, mid, ink, num);
         }
-        ry = ty + CMD_ROW * (float)k++;
-        if (!Hub_Visible(ry, CMD_ROW)) {
-            continue;
-        }
-        aside[0] = '\0';
-        if (c->def[0] && c->range[0]) {
-            SDL_snprintf(aside, sizeof(aside), "%s  ·  %s", c->def, c->range);
-        } else if (c->def[0]) {
-            SDL_strlcpy(aside, c->def, sizeof(aside));
-        }
-        SDL_strlcpy(copy, c->name, sizeof(copy));
-        Cmd_Row(i, copy, c->name, aside, Cmd_Text(c), x, ry, w, CMD_ROW);
+        Hub_Set(BTN_HUB_MODE_0 + i, HUB_IN, top, CMD_SIDE, CMD_CAT);
     }
-    return ty + (float)shown * CMD_ROW + HUB_PAD + 24.0f;
 }
 
 static float Hub_CommandsView(float y) {
     static const int names[CMD_GROUPS] = {TXT_CMD_G0, TXT_CMD_G1, TXT_CMD_G2, TXT_CMD_G3, TXT_CMD_G4,
                                           TXT_CMD_G5, TXT_CMD_G6, TXT_CMD_G7, TXT_CMD_G8};
-    const char* tabs[CMD_GROUPS];
-    float keep = hubClipTop, pin = SDL_max(y, keep + 8.0f), end;
-    int i;
+    float keep = hubClipTop, top = SDL_max(y - 4.0f, keep + 8.0f), from = top + FIND_H + 16.0f, card = y - 4.0f + FIND_H + 16.0f;
+    float x = HUB_IN + CMD_SIDE + 16.0f, w = HUB_CW - CMD_SIDE - 16.0f, h, strip = SDL_max(card, from);
+    int counts[CMD_GROUPS], shown = 0, i;
+    char num[16];
 
-    Hub_ClipFrom(pin + 96.0f);
-    end = Cmd_List(y + 108.0f);
-    Hub_ClipFrom(keep);
+    Cmd_Load();
+    Cmd_Count(counts, w - 16.0f);
     for (i = 0; i < CMD_GROUPS; i++) {
-        tabs[i] = T(names[i]);
+        shown += cmdText[0] || i == cmdGroup ? counts[i] : 0;
     }
-    Hub_Chips(BTN_HUB_MODE_0, CMD_GROUPS, tabs, cmdText[0] ? -1 : cmdGroup, HUB_IN, pin + 10.0f);
-    Find_Box(pin + 44.0f, HUB_CW, cmdText, T(TXT_CMD_FIND));
-    return end;
+    h = HEAD_H + 16.0f + (shown ? Cmd_Rows(0.0f, x + 8.0f, w - 16.0f, false) : Hub_Empty(0.0f, 0.0f, w - HUB_PAD * 2.0f, T(TXT_CMD_EMPTY), false) + 32.0f);
+    Hub_ClipFrom(from);
+    Draw_Shadow(x, card, w, h, HUB_R, 0.3f);
+    Draw_Round(x, card, w, h, HUB_R, tone.p2);
+    Hub_ClipFrom(strip + HEAD_H);
+    if (shown) {
+        Cmd_Rows(card + HEAD_H + 8.0f, x + 8.0f, w - 16.0f, true);
+    } else {
+        Hub_Empty(x + HUB_PAD, card + HEAD_H + 24.0f, w - HUB_PAD * 2.0f, T(TXT_CMD_EMPTY), true);
+    }
+    Hub_ClipFrom(from);
+    if (card < from) {
+        Draw_Rect(x - 1.0f, from - 2.0f, w + 2.0f, HUB_R + 2.0f, tone.p1);
+    }
+    Draw_Strip(x, strip, w, tone.p3);
+    SDL_snprintf(num, sizeof(num), "%d", shown);
+    Draw_CapsFit(FONT_HUB_SECTION, x + HUB_PAD, strip + HEAD_H * 0.5f, tone.ink, cmdText[0] ? cmdText : T(names[cmdGroup]), 0.8f, w - HUB_PAD * 2.0f - 60.0f);
+    Hub_Plain(FONT_HUB_ASIDE, x + w - HUB_PAD - Plain_Width(FONT_HUB_ASIDE, num, 1.2f), strip + HEAD_H * 0.5f, tone.ink2, num, 1.2f);
+    Hub_ClipFrom(keep);
+    Cmd_Groups(names, counts, from);
+    Find_Box(top, HUB_CW, cmdText, T(TXT_CMD_FIND));
+    return card + h + 24.0f;
 }
 
 static float Hub_MatchView(float y) {
