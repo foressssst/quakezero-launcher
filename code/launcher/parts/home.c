@@ -50,109 +50,8 @@ static bool Snow_Wanted(void) {
 #define HAT_SIZE 0.86f
 #define SNOWCAP_MAX 320
 
-static SDL_Texture* lights;
 static image_t hat;
-static const Uint32 lightsHue[] = {0x00F7A5FFu, 0x00FFFFFFu, 0xF70094FFu};
 
-static void Lights_Load(void) {
-    SDL_IOStream* io = SDL_IOFromConstMem(launcherLights, sizeof(launcherLights));
-    SDL_Surface* file = io ? SDL_LoadPNG_IO(io, true) : NULL;
-
-    if (!file) {
-        return;
-    }
-    lights = SDL_CreateTextureFromSurface(renderer, file);
-    SDL_DestroySurface(file);
-    if (lights) {
-        SDL_SetTextureBlendMode(lights, SDL_BLENDMODE_BLEND);
-        SDL_SetTextureScaleMode(lights, SDL_SCALEMODE_LINEAR);
-    }
-}
-
-static void Lights_Sprite(float cx, float cy, float w, float h, float sx, float sy, float sw, float sh, Uint32 rgba) {
-    SDL_FRect src, dst;
-
-    rgba = Col_Fade(rgba);
-    if (!(rgba & 255)) {
-        return;
-    }
-    src.x = sx * 2.0f;
-    src.y = sy * 2.0f;
-    src.w = sw * 2.0f;
-    src.h = sh * 2.0f;
-    dst.x = Px_X(cx - w * 0.5f);
-    dst.y = Px_Y(cy - h * 0.5f);
-    dst.w = Px_X(cx + w * 0.5f) - dst.x;
-    dst.h = Px_Y(cy + h * 0.5f) - dst.y;
-    SDL_SetTextureColorMod(lights, (Uint8)(rgba >> 24), (Uint8)(rgba >> 16), (Uint8)(rgba >> 8));
-    SDL_SetTextureAlphaMod(lights, (Uint8)rgba);
-    SDL_RenderTexture(renderer, lights, &src, &dst);
-}
-
-static Uint64 lightsStart;
-static float lightsSeg[24][5], lightsAt[64][2];
-static int lightsSegs, lightsCount;
-static bool lightsVaried;
-
-static void Lights_Vary(void) {
-    float x = 0.0f, end = UI_W, y = 0.0f, at;
-    int s;
-
-    lightsSegs = lightsCount = 0;
-    while (x < end && lightsSegs < (int)SDL_arraysize(lightsSeg)) {
-        float x1 = x + 110.0f + SDL_randf() * 170.0f, y1, sag;
-
-        if (x1 > end - 70.0f) {
-            x1 = end;
-        }
-        y1 = x1 >= end ? 0.0f : SDL_randf() * 6.0f;
-        sag = (5.0f + SDL_randf() * 9.0f) * SDL_min(1.0f, (x1 - x) / 200.0f);
-        lightsSeg[lightsSegs][0] = x;
-        lightsSeg[lightsSegs][1] = y;
-        lightsSeg[lightsSegs][2] = x1;
-        lightsSeg[lightsSegs][3] = y1;
-        lightsSeg[lightsSegs][4] = (y + y1) * 0.5f + sag * 2.0f;
-        lightsSegs++;
-        x = x1;
-        y = y1;
-    }
-    for (at = 14.0f + SDL_randf() * 10.0f; at < end - 6.0f && lightsCount < (int)SDL_arraysize(lightsAt); at += 30.0f + SDL_randf() * 8.0f) {
-        for (s = 0; s < lightsSegs; s++) {
-            const float* g = lightsSeg[s];
-            float u, w;
-
-            if (at < g[0] || at > g[2]) {
-                continue;
-            }
-            u = (at - g[0]) / (g[2] - g[0]);
-            w = 1.0f - u;
-            lightsAt[lightsCount][0] = at;
-            lightsAt[lightsCount][1] = w * w * g[1] + 2.0f * w * u * g[4] + u * u * g[3];
-            lightsCount++;
-            break;
-        }
-    }
-    lightsVaried = true;
-}
-
-static void Lights_Bulb(float x, float y, int index) {
-    int n = index + 1, hue = n & 1 ? 1 : n % 4 == 2 ? 2 : 0;
-    float period = n % 3 == 1 ? 1.4f : n & 1 ? 1.8f : hue == 2 ? 1.1f : 2.0f, lit = 1.0f, on = 1.0f;
-    Uint32 color = lightsHue[hue];
-
-    if (Snow_Wanted()) {
-        Uint64 now = SDL_GetTicks();
-
-        if (!lightsStart) {
-            lightsStart = now;
-        }
-        lit = 0.5f + 0.5f * SDL_cosf((float)(now % 3600000) / 1000.0f / period * 6.2832f);
-        on = SDL_clamp(((float)(now - lightsStart) / 1000.0f - 0.35f - (float)index * 0.03f) / 0.12f, 0.0f, 1.0f);
-    }
-    Lights_Sprite(x, y + 16.0f, 58.0f, 58.0f, 0.0f, 0.0f, 64.0f, 64.0f, Col_Alpha(color, (0.2f + 0.8f * lit) * 0.85f * on));
-    Draw_Round(x - 4.5f, y + 4.0f, 9.0f, 21.0f, 4.5f, Col_Mix(Col_Alpha(Col_Mix(color, COL_BLACK, 0.6f), 1.0f), Col_Alpha(color, 0.4f + 0.6f * lit), on));
-    Draw_Round(x - 3.75f, y - 0.5f, 7.5f, 7.0f, 2.2f, 0x222222FFu);
-}
 
 static void Cap_Point(SDL_Vertex* v, float x, float y, Uint32 rgba, float alpha) {
     v->position.x = Px_X(x);
@@ -378,60 +277,6 @@ static void Draw_Snow(int id, float x, float y, float w, float seed) {
     if (Snow_Wanted()) {
         Snow_Landed(id, x, y, w, seed);
     }
-}
-
-static void Draw_Lights(void) {
-    float keep = slideFade;
-    int s, i, j;
-
-    if (!lights || !Season_On() || hubHeat >= 1.0f) {
-        return;
-    }
-    if (!lightsVaried) {
-        Lights_Vary();
-    }
-    slideFade = keep * (1.0f - hubHeat);
-    for (s = 0; s < lightsSegs; s++) {
-        const float* g = lightsSeg[s];
-        SDL_Vertex v[4 * 17];
-        int idx[18 * 16], ni = 0;
-        Uint32 wire = Col_Fade(0x222222FFu);
-
-        for (j = 0; j <= 16; j++) {
-            static const float off[4] = {1.6f, 0.8f, -0.8f, -1.6f};
-            float u = (float)j / 16.0f, w = 1.0f - u;
-            float px = g[0] + (g[2] - g[0]) * u, py = LIGHTS_Y + w * w * g[1] + 2.0f * w * u * g[4] + u * u * g[3];
-            float slope = (2.0f * w * (g[4] - g[1]) + 2.0f * u * (g[3] - g[4])) / (g[2] - g[0]), len = SDL_sqrtf(1.0f + slope * slope);
-            int k;
-
-            for (k = 0; k < 4; k++) {
-                SDL_Vertex* q = &v[j * 4 + k];
-
-                q->position.x = Px_X(px + slope / len * off[k]);
-                q->position.y = Px_Y(py - off[k] / len);
-                q->color.r = (float)(wire >> 24) / 255.0f;
-                q->color.g = (float)((wire >> 16) & 255) / 255.0f;
-                q->color.b = (float)((wire >> 8) & 255) / 255.0f;
-                q->color.a = k == 1 || k == 2 ? (float)(wire & 255) / 255.0f : 0.0f;
-                q->tex_coord.x = q->tex_coord.y = 0.0f;
-                if (j < 16 && k < 3) {
-                    int a = j * 4 + k;
-
-                    idx[ni++] = a;
-                    idx[ni++] = a + 4;
-                    idx[ni++] = a + 5;
-                    idx[ni++] = a;
-                    idx[ni++] = a + 5;
-                    idx[ni++] = a + 1;
-                }
-            }
-        }
-        SDL_RenderGeometry(renderer, NULL, v, 68, idx, ni);
-    }
-    for (i = 0; i < lightsCount; i++) {
-        Lights_Bulb(lightsAt[i][0], LIGHTS_Y + lightsAt[i][1], i);
-    }
-    slideFade = keep;
 }
 
 static void Draw_Sheet(float x, float y, float w, float h, Uint32 fill) {
@@ -689,7 +534,6 @@ static void Draw_Top(void) {
     int i;
 
     Top_Fit();
-    Draw_Lights();
     Draw_Image(&logo, LOGO_X, TOP_MID - LOGO * 0.5f, LOGO, LOGO, 1.0f);
     if (Season_On()) {
         Draw_ImageAt(&hat, LOGO_X + LOGO * (0.04f - HAT_SIZE * 0.5f), TOP_MID - LOGO * (0.55f + HAT_SIZE * 0.5f), LOGO * HAT_SIZE, LOGO * HAT_SIZE, 1.0f, false);

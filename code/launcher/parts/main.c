@@ -486,7 +486,6 @@ int main(int argc, char** argv) {
     Icons_Load();
     Lang_Flags();
     Image_LoadHero();
-    Lights_Load();
     Image_FromPng(&hat, launcherHat, sizeof(launcherHat), LOGO * HAT_SIZE);
     Settings_Load();
 #ifdef LAUNCHER_SHOT

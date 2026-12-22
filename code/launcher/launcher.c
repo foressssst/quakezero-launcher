@@ -107,7 +107,6 @@
 #define LOGO_X COL_LEFT
 #define TOP_MID 31.0f
 #define BAR_H 62.0f
-#define LIGHTS_Y 56.0f
 #define CTRL_R (WIN_R - CTRL_W * 2.0f - 10.0f)
 #define WIN_R (UI_W - 10.0f)
 #define CTRL_W 44.0f
