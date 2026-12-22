@@ -1059,6 +1059,7 @@ static float Hub_ServersView(float y) {
         }
         y = ty + 28.0f + (float)shown * SRV_ROW + HUB_PAD;
         if (hidden) {
+            SDL_snprintf(line, sizeof(line), T(TXT_SRV_HIDDEN), hidden);
             y = Hub_Note(y + 16.0f, line);
         }
     }
