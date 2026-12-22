@@ -136,7 +136,11 @@
 #define MORE_ICON 18.0f
 #define ITEM_R 9.0f
 #define MENU_PAD 6.0f
-#define NOTES_LINE 24.0f
+#define NOTES_LINE 23.0f
+#define NOTES_PAD 4.0f
+#define NOTES_SIDE 208.0f
+#define NOTES_W 820.0f
+#define NOTES_RUN 2048
 #define CHECK_ICON 16.0f
 #define SORT_ICON 10.0f
 #define SORT_NAME 15
@@ -423,13 +427,16 @@ enum {
     FONT_HUB_RANKNUM,
     FONT_HUB_RANKSTAT,
     FONT_HUB_MANNAME,
+    FONT_NOTE,
+    FONT_NOTEB,
     FONT_HUB_SCORE,
     FONT_HUB_INITIAL,
     FONT_COUNT
 };
 #define FONT_HUB_FIRST FONT_HUB_NAME
 enum { FACE_TEXT, FACE_BOLD, FACE_DISPLAY, FACE_REGULAR, FACE_MEDIUM, FACE_STRONG, FACE_COUNT };
-enum { LINE_BLANK, LINE_HEAD, LINE_BULLET, LINE_TEXT };
+enum { LINE_BLANK, LINE_HEAD, LINE_TITLE, LINE_BULLET, LINE_TEXT };
+enum { INK_PLAIN, INK_BOLD, INK_CODE };
 enum { VULKAN_PROBING, VULKAN_USABLE, VULKAN_MISSING };
 #define VULKAN_CHECK "--vulkan-check"
 enum { LANG_ES, LANG_EN, LANG_PT, LANG_RU, LANG_DE, LANG_ZH, LANG_JA, LANG_COUNT };
@@ -1012,6 +1019,7 @@ static unsigned Rd32(const unsigned char* p) {
 #include "parts/data.c"
 #include "parts/app.c"
 #include "parts/home.c"
+#include "parts/notes.c"
 #include "parts/front.c"
 #include "parts/sort.c"
 #include "parts/hub_views.c"

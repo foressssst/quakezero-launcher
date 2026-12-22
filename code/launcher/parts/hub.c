@@ -107,7 +107,7 @@ static void Hub_Draw(void) {
             content = Hub_CommandsView(y) - y;
             break;
         case HUB_NEWS:
-            content = Draw_Notes(HUB_IN, y, SDL_min(HUB_CW, 780.0f)) - y;
+            content = Draw_Notes(HUB_IN, y, HUB_CW) - y;
             break;
         default:
             content = Hub_MatchView(y) - y;

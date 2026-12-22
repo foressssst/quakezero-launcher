@@ -234,7 +234,7 @@ static const char* Notes_First(char* line, size_t size) {
 
         if (kind == LINE_HEAD) {
             skip = skip && SDL_strcasecmp(text, "English");
-        } else if (kind != LINE_BLANK && !skip && SDL_strlen(text) >= NEWS_LEAST) {
+        } else if (kind != LINE_BLANK && kind != LINE_TITLE && !skip && SDL_strlen(text) >= NEWS_LEAST) {
             return text;
         }
     }
