@@ -1,0 +1,768 @@
+static void Hub_Head(int v, float shown) {
+    static const int names[HUB_VIEWS] = {TXT_HUB_PROFILE, TXT_HUB_GAMES_OF, TXT_HUB_RANKING, TXT_HUB_SERVERS, TXT_HUB_MATCHES, TXT_DEMOS, TXT_NAV_CLANS, TXT_NAV_CLANS, TXT_SEARCH, TXT_CMD_TITLE};
+    float x = HUB_IN, mid = HUB_Y + HEAD_H * 0.5f, w = 36.0f, room = HUB_CW - w - 24.0f, tw, base = slideFade, bx = HUB_X + HUB_W - 14.0f - w, hot;
+    bool who = Slot_Ready(&slotPlayer) && hubPlayer.status == PRO_READY;
+    const char* owner = v == HUB_DEMOS ? Demo_Owner() : NULL;
+    const char* title = v == HUB_MATCHES && !who ? T(TXT_HUB_MATCHES)
+                        : owner                  ? T(TXT_DEMOS_OF)
+                        : v == HUB_CLAN && Slot_Ready(&slotClan) && hubClan.status == PRO_READY ? hubClan.name
+                        : v != HUB_MATCH         ? T(names[v])
+                        : Slot_Ready(&slotMatch) && hubMatch.status == PRO_READY ? hubMatch.title
+                                                                                  : T(TXT_HUB_MATCHES);
+    const char* fit;
+
+    slideFade = base * shown;
+    textTrack = TRACK_HEAD;
+    fit = Text_Fit(FONT_PANEL, Text_Upper(title), room);
+    tw = Text_Width(FONT_PANEL, fit, -1);
+    Draw_Text(FONT_PANEL, x, Text_Mid(FONT_PANEL, mid), COL_WHITE, fit, -1);
+    textTrack = 0.0f;
+    if ((v == HUB_MATCHES && who) || owner) {
+        Draw_NameFit(FONT_PANEL, x + tw + 6.0f, mid, COL_WHITE, owner ? owner : hubPlayer.raw, TRACK_HEAD, room - tw - 6.0f);
+    }
+    slideFade = base;
+    Button_Set(BTN_HUB_CLOSE, bx, mid - w * 0.5f, w, w, hubLive);
+    hot = hubLive ? heat[BTN_HUB_CLOSE] : 0.0f;
+    if (hot > 0.0f) {
+        Draw_Round(bx, mid - w * 0.5f, w, w, ITEM_R, Col_Alpha(COL_HUSH, hot));
+    }
+    Draw_Spin(&iconSlash, bx + (w - CLOSE_ICON) * 0.5f, mid - CLOSE_ICON * 0.5f, 0.0f, Col_Mix(COL_W70, COL_WHITE, hot));
+    Draw_Spin(&iconSlash, bx + (w - CLOSE_ICON) * 0.5f, mid - CLOSE_ICON * 0.5f, 90.0f, Col_Mix(COL_W70, COL_WHITE, hot));
+}
+
+static bool Hub_Ready(int v) {
+    switch (v) {
+        case HUB_PROFILE:
+            return Slot_Ready(&slotPlayer) && hubPlayer.status == PRO_READY;
+        case HUB_MATCHES:
+            return Slot_Ready(&slotGames) && hubGames.status == PRO_READY;
+        case HUB_RANKING:
+            return Slot_Ready(&slotRank) && hubRank.status == PRO_READY;
+        case HUB_SERVERS:
+            return serversLoaded;
+        case HUB_DEMOS:
+            return hubDemoLocal || (Slot_Ready(&slotDemos) && hubDemos.status == PRO_READY);
+        case HUB_CLANS:
+            return Slot_Ready(&slotClans) && hubClans.status == PRO_READY;
+        case HUB_CLAN:
+            return Slot_Ready(&slotClan) && hubClan.status == PRO_READY;
+        case HUB_SEARCH:
+        case HUB_COMMANDS:
+            return true;
+        default:
+            return Slot_Ready(&slotMatch) && hubMatch.status == PRO_READY;
+    }
+}
+
+static void Hub_Draw(void) {
+    float k = hubHeat, e, rise, top, bottom, end, y, content = 0.0f, shown, shift;
+    int v = hubShown >= 0 ? hubShown : Hub_View();
+    bool leaving = v != Hub_View(), hued, ready;
+    SDL_Rect clip;
+
+    hubHitCount = 0;
+    hubLive = false;
+    cardTop = PANEL_Y;
+    if (k <= 0.4f || !hubFonts) {
+        waveView = -1;
+        return;
+    }
+    e = (k - 0.4f) / 0.6f;
+    e = 1.0f - (1.0f - e) * (1.0f - e) * (1.0f - e) * (1.0f - e);
+    rise = (1.0f - e) * (PANEL_Y - HUB_Y);
+    cardTop = HUB_Y + rise;
+    end = PANEL_END - rise;
+    hubLive = k >= 1.0f && hubOpen && !boxOpen && !optsOpen && !langOpen && !leaving;
+    shown = 1.0f - (1.0f - hubSwap) * (1.0f - hubSwap);
+    shift = leaving ? (shown - 1.0f) * 10.0f : (1.0f - shown) * 18.0f;
+    View_Shift(rise);
+    hued = v == HUB_PROFILE && Slot_Ready(&slotPlayer) && hubPlayer.status == PRO_READY && hubPlayer.hue >= 0;
+    Hub_Tone(hued ? hubPlayer.hue : -1);
+    if (hued) {
+        hubHueBody = tone.p1;
+        hubHueStrip = tone.p2;
+    }
+    Draw_Sheet(HUB_X, HUB_Y, HUB_W, end - HUB_Y, Col_Mix(COL_P1, hubHueBody, hubHue * e));
+    Draw_Strip(HUB_X, HUB_Y, HUB_W, Col_Mix(COL_P2, hubHueStrip, hubHue * e));
+    Draw_Snow(1, HUB_X, HUB_Y, HUB_W, 1.3f);
+    Button_Set(BTN_HUB, HUB_X, HUB_Y, HUB_W, end - HUB_Y, hubLive);
+    hubClipTop = 0.0f;
+    hubClipBottom = UI_H;
+    slideFade = e;
+    Hub_Head(v, shown);
+    slideFade = e * shown;
+    top = HUB_BODY + 2.0f;
+    bottom = end - 2.0f;
+    clip.x = (int)(HUB_X * uiScale);
+    clip.y = (int)(top * uiScale);
+    clip.w = (int)(HUB_W * uiScale);
+    clip.h = (int)((bottom - top) * uiScale) + 1;
+    SDL_SetRenderClipRect(renderer, &clip);
+    hubClipTop = top;
+    hubClipBottom = bottom;
+    y = top + 24.0f - hubView[v] + shift;
+    ready = Hub_Ready(v);
+    if (v != waveView || (ready && !waveReady)) {
+        waveHub.at = Anim_Now();
+    }
+    waveView = v;
+    waveReady = ready;
+    waveHub.top = top;
+    waveNow = &waveHub;
+    switch (v) {
+        case HUB_PROFILE:
+            content = Hub_ProfileView(y) - y;
+            break;
+        case HUB_MATCHES:
+            content = Hub_GamesView(y) - y;
+            break;
+        case HUB_RANKING:
+            content = Hub_RankView(y) - y;
+            break;
+        case HUB_SERVERS:
+            content = Hub_ServersView(y) - y;
+            break;
+        case HUB_DEMOS:
+            content = Hub_DemosView(y) - y;
+            break;
+        case HUB_CLANS:
+            content = Hub_ClansView(y) - y;
+            break;
+        case HUB_CLAN:
+            content = Hub_ClanView(y) - y;
+            break;
+        case HUB_SEARCH:
+            content = Hub_SearchView(y) - y;
+            break;
+        case HUB_COMMANDS:
+            content = Hub_CommandsView(y) - y;
+            break;
+        default:
+            content = Hub_MatchView(y) - y;
+            break;
+    }
+    waveNow = NULL;
+    SDL_SetRenderClipRect(renderer, NULL);
+    hubClipTop = 0.0f;
+    hubClipBottom = UI_H;
+    hubMost[v] = SDL_max(0.0f, content + 48.0f - (PANEL_END - 2.0f - top));
+    hubBarView = -1;
+    if (hubMost[v] > 0.0f) {
+        float track = bottom - top - 16.0f, thumb = SDL_max(40.0f, track * track / (track + hubMost[v]));
+
+        hubBarView = v;
+        hubBarTop = top + 8.0f;
+        hubBarTrack = track;
+        hubBarThumb = thumb;
+        Draw_Round(HUB_X + HUB_W - 10.0f, hubBarTop + (track - thumb) * SDL_clamp(hubView[v] / hubMost[v], 0.0f, 1.0f), 3.0f, thumb, 1.5f,
+                   dragMode == 3 ? COL_W70 : COL_DOT);
+    }
+    slideFade = 1.0f;
+    View_Shift(0.0f);
+}
+
+static void Hub_Pics(void) {
+    int i;
+
+    if (!hubOpen) {
+        return;
+    }
+    if (Hub_View() == HUB_PROFILE && Slot_Ready(&slotPlayer) && hubPlayer.status == PRO_READY) {
+        const hubPlayer_t* pl = &hubPlayer;
+
+        Pic_Want("A:", pl->avatar);
+        Pic_Want("f:", pl->country);
+        Pic_Want("c:", pl->clan ? (pl->flag[0] ? pl->flag : CLAN_DEFAULT) : "");
+        Pic_Want("B:", pl->banner);
+        if (Slot_Ready(&slotStats) && hubStats.status == PRO_READY) {
+            const hubStats_t* st = &hubStats;
+            int elo = hubSeason < HUB_SEASONS - 1 ? st->elo : pl->rating[hubMode];
+
+            Pic_Want("i:", hubTierImage[Tier_Of(elo)]);
+            for (i = 0; i < st->weaponCount; i++) {
+                Pic_Want("i:", hubWeaponIcon[st->weaponOrder[i]]);
+            }
+            for (i = 0; i < st->medalCount; i++) {
+                Pic_Want("i:", hubMedalIcon[st->medalOrder[i]]);
+            }
+        }
+    }
+    if (Hub_View() == HUB_RANKING && Slot_Ready(&slotRank) && hubRank.status == PRO_READY) {
+        float first = hubView[HUB_RANKING] - 200.0f;
+        int start = SDL_max(0, (int)(first / RANK_ROW));
+
+        for (i = 0; i < 8; i++) {
+            Pic_Want("i:", hubTierImage[i]);
+        }
+        for (i = start; i < SDL_min(hubRank.count, start + 20); i++) {
+            const hubRank_t* r = &hubRank.rows[i];
+
+            Pic_Want("a:", r->avatar);
+            Pic_Want("f:", r->country);
+            Pic_Want("c:", r->clan ? (r->clanPic[0] ? r->clanPic : CLAN_DEFAULT) : "");
+            Pic_Want("R:", r->banner);
+        }
+    }
+    if (Hub_View() == HUB_DEMOS || Hub_View() == HUB_PROFILE) {
+        const slot_t* s = Hub_View() == HUB_DEMOS ? &slotDemos : &slotProDemos;
+        const hubDemos_t* ds = Hub_View() == HUB_DEMOS ? &hubDemos : &hubProDemos;
+        int start = Hub_View() == HUB_DEMOS ? SDL_max(0, (int)((hubView[HUB_DEMOS] - 240.0f) / (DEMO_ROW + 12.0f))) : 0;
+        int stop = SDL_min(ds->count, Hub_View() == HUB_DEMOS ? start + 16 : HUB_DEMO_MINI);
+
+        for (i = start; Slot_Ready(s) && ds->status == PRO_READY && i < stop; i++) {
+            const hubDemo_t* d = &ds->demos[i];
+
+            Pic_Want("a:", d->avatar);
+            Pic_Want("f:", d->country);
+            Pic_Want("c:", d->clan ? (d->clanPic[0] ? d->clanPic : CLAN_DEFAULT) : "");
+        }
+    }
+    if (Hub_View() == HUB_MATCH && Slot_Ready(&slotMatch) && hubMatch.status == PRO_READY) {
+        for (i = 0; i < hubMatch.count; i++) {
+            const hubMan_t* man = &hubMatch.men[i];
+
+            Pic_Want("a:", man->avatar);
+            Pic_Want("f:", man->country);
+            Pic_Want("c:", man->clan ? (man->clanPic[0] ? man->clanPic : CLAN_DEFAULT) : "");
+        }
+        for (i = 0; i < 16; i++) {
+            Pic_Want("i:", hubMedalIcon[i]);
+        }
+    }
+    if ((Hub_View() == HUB_CLANS || Hub_View() == HUB_SEARCH) && Slot_Ready(&slotClans) && hubClans.status == PRO_READY) {
+        int start = Hub_View() == HUB_CLANS ? SDL_max(0, (int)((hubView[HUB_CLANS] - 200.0f) / CLAN_ROW)) : 0;
+
+        Pic_Want("c:", CLAN_DEFAULT_URL);
+        for (i = 0; i < 8; i++) {
+            Pic_Want("i:", hubTierImage[i]);
+        }
+        for (i = start; i < SDL_min(hubClans.count, start + 30); i++) {
+            Pic_Want("c:", hubClans.clans[i].avatar);
+            Pic_Want("f:", hubClans.clans[i].country);
+        }
+    }
+    if (Hub_View() == HUB_CLAN && Slot_Ready(&slotClan) && hubClan.status == PRO_READY) {
+        const char* shield = hubClan.avatar[0] ? hubClan.avatar : CLAN_DEFAULT_URL;
+        int j;
+
+        Pic_Want("R:", shield);
+        Pic_Want("c:", shield);
+        Pic_Want(hubClan.banner[0] ? "B:" : "z:", hubClan.banner[0] ? hubClan.banner : shield);
+        Pic_Want("f:", hubClan.country);
+        for (i = 0; i < 8; i++) {
+            Pic_Want("i:", hubTierImage[i]);
+        }
+        for (i = 0; i < hubClan.count; i++) {
+            Pic_Want("a:", hubClan.men[i].avatar);
+            Pic_Want("f:", hubClan.men[i].country);
+            Pic_Want("R:", hubClan.men[i].banner);
+        }
+        if (hubClan.founder >= 0) {
+            Pic_Want("A:", hubClan.men[hubClan.founder].avatar);
+        }
+        if (hubClan.star >= 0) {
+            Pic_Want("A:", hubClan.men[hubClan.star].avatar);
+        }
+        for (i = 0; i < hubClan.gameCount; i++) {
+            for (j = 0; j < hubClan.games[i].faces; j++) {
+                Pic_Want("a:", Clan_Avatar(hubClan.games[i].steamIds[j]));
+            }
+        }
+    }
+    if (Hub_View() == HUB_SEARCH) {
+        Pic_Want("a:", meProfile.avatar);
+        Pic_Want("f:", meProfile.country);
+        Pic_Want("c:", meProfile.clan ? (meProfile.flag[0] ? meProfile.flag : CLAN_DEFAULT) : "");
+        for (i = 0; Slot_Ready(&slotFind) && hubFind.status == PRO_READY && i < hubFind.count; i++) {
+            Pic_Want("a:", hubFind.players[i].avatar);
+        }
+    }
+}
+
+static void Hub_WantShot(const char* map) {
+    if (map[0] && Shot_Name(map)) {
+        Shots_Want(map);
+    }
+}
+
+static void Hub_Shots(void) {
+    int i;
+
+    if (!hubOpen) {
+        return;
+    }
+    if (Hub_View() == HUB_PROFILE && Slot_Ready(&slotStats) && hubStats.status == PRO_READY) {
+        if (hubStats.favMap[0]) {
+            Hub_WantShot(hubStats.favMap);
+        }
+        for (i = 0; i < hubStats.gameCount; i++) {
+            Hub_WantShot(hubStats.games[i].map);
+        }
+    }
+    if (Hub_View() == HUB_MATCHES && Slot_Ready(&slotGames) && hubGames.status == PRO_READY) {
+        for (i = 0; i < hubGames.count; i++) {
+            Hub_WantShot(hubGames.games[i].map);
+        }
+    }
+    if (Hub_View() == HUB_DEMOS || Hub_View() == HUB_PROFILE) {
+        const slot_t* s = Hub_View() == HUB_DEMOS ? &slotDemos : &slotProDemos;
+        const hubDemos_t* ds = Hub_View() == HUB_DEMOS ? &hubDemos : &hubProDemos;
+
+        for (i = 0; Slot_Ready(s) && ds->status == PRO_READY && i < SDL_min(ds->count, Hub_View() == HUB_DEMOS ? HUB_DEMO_PAGE : HUB_DEMO_MINI); i++) {
+            Hub_WantShot(ds->demos[i].map);
+        }
+    }
+    if (Hub_View() == HUB_MATCH && Slot_Ready(&slotMatch) && hubMatch.status == PRO_READY) {
+        Hub_WantShot(hubMatch.map);
+    }
+    if (Hub_View() == HUB_CLAN && Slot_Ready(&slotClan) && hubClan.status == PRO_READY) {
+        for (i = 0; i < hubClan.gameCount; i++) {
+            Hub_WantShot(hubClan.games[i].map);
+        }
+    }
+    if (Hub_View() == HUB_DEMOS && hubDemoLocal) {
+        for (i = 0; i < SDL_min(localCount, 40); i++) {
+            Hub_WantShot(localDemos[i].map);
+        }
+    }
+    if (Hub_View() == HUB_SERVERS) {
+        for (i = 0; i < srvShownCount; i++) {
+            if (srvShown[i] < srvCount) {
+                Hub_WantShot(srvList[srvShown[i]].s.map);
+            }
+        }
+    }
+}
+
+static void Hub_Close(void) {
+    hubOpen = false;
+}
+
+static bool Hub_Press(int index) {
+    int v = Hub_View(), k;
+
+    if (index >= BTN_HUB_MODE_0 && index < BTN_HUB_MODE_0 + HUB_MODES + 1) {
+        int i = index - BTN_HUB_MODE_0;
+
+        if (v == HUB_PROFILE && i < HUB_MODES) {
+            hubMode = i;
+        } else if (v == HUB_DEMOS && i <= HUB_DEMO_MODES) {
+            hubDemoMode = i;
+            hubDemoPage = 1;
+            hubGoal[HUB_DEMOS] = 0.0f;
+        } else if (v == HUB_MATCHES) {
+            hubGamesMode = i;
+            hubPage = 1;
+            hubGoal[HUB_MATCHES] = 0.0f;
+        } else if (v == HUB_RANKING && i < HUB_RANK_MODES) {
+            hubRankMode = i;
+            hubRankPage = 1;
+            hubGoal[HUB_RANKING] = 0.0f;
+        } else if (v == HUB_CLANS && i < HUB_RANK_MODES) {
+            hubClansMode = i;
+            hubGoal[HUB_CLANS] = 0.0f;
+        } else if (v == HUB_CLAN && i < 5) {
+            hubClanMode = i;
+        } else if (v == HUB_SERVERS && i <= SRV_MODES + 1 + (int)Club_On()) {
+            hubSrvTab = Club_On() || !i ? i : i + 1;
+            hubGoal[HUB_SERVERS] = 0.0f;
+        } else if (v == HUB_COMMANDS && i < CMD_GROUPS) {
+            cmdGroup = i;
+            cmdText[0] = '\0';
+            hubGoal[HUB_COMMANDS] = 0.0f;
+        }
+        return true;
+    }
+    if (index >= BTN_HUB_SEASON_0 && index < BTN_HUB_SEASON_0 + HUB_SEASONS) {
+        hubSeason = index - BTN_HUB_SEASON_0;
+        return true;
+    }
+    if (index >= BTN_SRV_SORT_0 && index <= BTN_SRV_SORT_LAST && v == HUB_SERVERS) {
+        srvSort = index - BTN_SRV_SORT_0;
+        srvAt = 0;
+        Settings_Save();
+        return true;
+    }
+    if (index == BTN_HUB_SUB_0 + 3 && v == HUB_SERVERS) {
+        Servers_Fetch();
+        World_Want(0);
+        Ping_Want(0);
+        srvAt = 0;
+        return true;
+    }
+    if (index >= BTN_HUB_SUB_0 && index < BTN_HUB_SUB_0 + 3 && v == HUB_SERVERS) {
+        if (index == BTN_HUB_SUB_0) {
+            srvNoEmpty = !srvNoEmpty;
+        } else if (index == BTN_HUB_SUB_0 + 1) {
+            srvNoFull = !srvNoFull;
+        } else {
+            srvPing = (srvPing + 1) % (int)SDL_arraysize(srvPings);
+        }
+        hubGoal[HUB_SERVERS] = 0.0f;
+        Settings_Save();
+        return true;
+    }
+    if (index >= BTN_HUB_SUB_0 && index < BTN_HUB_SUB_0 + 4 && v == HUB_DEMOS) {
+        if (index == BTN_HUB_SUB_0 + 1) {
+            SDL_OpenURL(SITE "/demos");
+            return true;
+        }
+        hubDemoLocal = index == BTN_HUB_SUB_0;
+        if (hubDemoLocal) {
+            localAt = 0;
+            hubGoal[HUB_DEMOS] = hubView[HUB_DEMOS] = 0.0f;
+        } else {
+            Hub_Demos(index == BTN_HUB_SUB_0 + 2 && Club_On() ? meProfile.steamId : "");
+        }
+        return true;
+    }
+    if (index >= BTN_HUB_SUB_0 && index < BTN_HUB_SUB_0 + 4) {
+        hubSub = index - BTN_HUB_SUB_0;
+        return true;
+    }
+    if (index >= BTN_HUB_ROW_0 && index < BTN_HUB_ROW_0 + HUB_ROWS) {
+        const hubHit_t* hit = &hubHits[index - BTN_HUB_ROW_0];
+
+        if (index - BTN_HUB_ROW_0 >= hubHitCount) {
+            return true;
+        }
+        if (hit->kind == HIT_MATCH) {
+            hubFrom = v == HUB_PROFILE ? HUB_PROFILE : v == HUB_CLAN ? HUB_CLANS : HUB_MATCHES;
+            Hub_Match(hit->id);
+        } else if (hit->kind == HIT_PLAYER && Steam_IdValid(hit->id) && Club_On()) {
+            Hub_Open(HUB_PROFILE, hit->id);
+            hubGoal[HUB_PROFILE] = hubView[HUB_PROFILE] = 0.0f;
+        } else if (hit->kind == HIT_CLAN && Club_On() && Slot_Shows(&slotClans) && hit->index < hubClans.count) {
+            hubClanFrom = hubTab;
+            SDL_strlcpy(hubClanSlug, hubClans.clans[hit->index].slug, sizeof(hubClanSlug));
+            hubGoal[HUB_CLAN] = hubView[HUB_CLAN] = 0.0f;
+            hubTab = HUB_CLANS;
+        } else if (hit->kind == HIT_SERVER_FAV) {
+            Fav_Toggle(hit->id);
+        } else if (hit->kind == HIT_COMMAND) {
+            char line[96];
+
+            if (SDL_SetClipboardText(hit->id)) {
+                SDL_snprintf(line, sizeof(line), T(TXT_CMD_COPIED), hit->id);
+                Toast(line);
+            }
+        } else if ((hit->kind == HIT_SERVER || hit->kind == HIT_SERVER_JOIN) && (k = Srv_Find(hit->id)) >= 0) {
+            if (hit->kind == HIT_SERVER) {
+                Box_Show(&srvList[k].s, !srvList[k].club);
+            } else if (Join_Ready()) {
+                SDL_strlcpy(joinNow, srvList[k].s.addr, sizeof(joinNow));
+            }
+        } else if (hit->kind == HIT_LOCAL_PLAY && hit->index < localCount) {
+            SDL_strlcpy(demoNow, localDemos[hit->index].file, sizeof(demoNow));
+        } else if (hit->kind == HIT_DEMO_PLAY || hit->kind == HIT_DEMO_GET) {
+            const slot_t* s = hit->id[0] == 'p' ? &slotProDemos : &slotDemos;
+            const hubDemos_t* ds = hit->id[0] == 'p' ? &hubProDemos : &hubDemos;
+
+            if (Slot_Ready(s) && ds->status == PRO_READY && hit->index < ds->count) {
+                Demo_Begin(&ds->demos[hit->index], hit->kind == HIT_DEMO_PLAY);
+            }
+        }
+        return true;
+    }
+    switch (index) {
+        case BTN_HUB_CLOSE:
+            Hub_Close();
+            return true;
+        case BTN_HUB_SITE: {
+            char url[256], slug[192];
+
+            if (v == HUB_CLAN) {
+                Url_Escape(hubClanSlug, slug, sizeof(slug));
+                SDL_snprintf(url, sizeof(url), SITE "/clanes/%s", slug);
+            } else {
+                SDL_snprintf(url, sizeof(url), SITE "/perfil/%s", hubWho);
+            }
+            SDL_OpenURL(url);
+            return true;
+        }
+        case BTN_HUB_ALL:
+            hubGamesMode = hubMode + 1;
+            hubPage = 1;
+            hubGoal[HUB_MATCHES] = hubView[HUB_MATCHES] = 0.0f;
+            hubMatchId[0] = '\0';
+            hubTab = HUB_MATCHES;
+            return true;
+        case BTN_HUB_RANKLINK: {
+            int i;
+
+            if (v == HUB_CLAN) {
+                for (i = 0; i < HUB_RANK_MODES; i++) {
+                    if (hubRankModes[i] == hubClanModes[hubClanMode]) {
+                        hubClansMode = i;
+                    }
+                }
+                hubClanSlug[0] = '\0';
+                hubGoal[HUB_CLANS] = hubView[HUB_CLANS] = 0.0f;
+                hubTab = HUB_CLANS;
+                return true;
+            }
+            for (i = 0; i < HUB_RANK_MODES; i++) {
+                if (hubRankModes[i] == hubMode) {
+                    hubRankMode = i;
+                    hubRankPage = 1;
+                    hubGoal[HUB_RANKING] = hubView[HUB_RANKING] = 0.0f;
+                }
+            }
+            hubTab = HUB_RANKING;
+            return true;
+        }
+        case BTN_HUB_FOLDER:
+            Local_Folder();
+            return true;
+        case BTN_HUB_DEMOS_ALL:
+            hubDemoLocal = false;
+            hubDemoMode = 0;
+            Hub_Demos(hubWho);
+            hubTab = HUB_DEMOS;
+            return true;
+        case BTN_HUB_PREV:
+        case BTN_HUB_NEXT:
+            if (v == HUB_DEMOS) {
+                hubDemoPage = SDL_max(1, hubDemoPage + (index == BTN_HUB_NEXT ? 1 : -1));
+                hubGoal[HUB_DEMOS] = hubView[HUB_DEMOS] = 0.0f;
+            } else if (v == HUB_MATCHES) {
+                hubPage = SDL_max(1, hubPage + (index == BTN_HUB_NEXT ? 1 : -1));
+                hubGoal[HUB_MATCHES] = hubView[HUB_MATCHES] = 0.0f;
+            } else if (v == HUB_RANKING) {
+                hubRankPage = SDL_max(1, hubRankPage + (index == BTN_HUB_NEXT ? 1 : -1));
+                hubGoal[HUB_RANKING] = hubView[HUB_RANKING] = 0.0f;
+            }
+            return true;
+        case BTN_HUB_BACK:
+            hubMatchId[0] = '\0';
+            hubTab = hubFrom;
+            return true;
+        case BTN_HUB:
+            return true;
+        default:
+            return false;
+    }
+}
+
+static char* Find_Buffer(void) {
+    int v = Hub_View();
+
+    return v == HUB_SERVERS ? srvText : v == HUB_COMMANDS ? cmdText : findText;
+}
+
+static void Find_Changed(void) {
+    if (Hub_View() == HUB_SERVERS || Hub_View() == HUB_COMMANDS) {
+        hubGoal[Hub_View()] = 0.0f;
+        return;
+    }
+    findAt = SDL_GetTicks();
+    hubGoal[HUB_SEARCH] = 0.0f;
+}
+
+static void Find_Type(const char* text) {
+    char* buf = Find_Buffer();
+    size_t n = SDL_strlen(buf);
+
+    for (; *text && n + 1 < sizeof(findText); text++) {
+        unsigned char c = (unsigned char)*text;
+        size_t len = c < 0x80 ? 1 : c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 0;
+
+        if (!len || n + len >= sizeof(findText) || SDL_strnlen(text, len) < len) {
+            break;
+        }
+        if (c >= 0x20) {
+            SDL_memcpy(buf + n, text, len);
+            n += len;
+        }
+        text += len - 1;
+    }
+    buf[n] = '\0';
+    Find_Changed();
+}
+
+static bool Find_Key(SDL_Keycode key) {
+    char* buf = Find_Buffer();
+    size_t n = SDL_strlen(buf);
+
+    if (key == SDLK_BACKSPACE) {
+        if (SDL_GetModState() & SDL_KMOD_CTRL) {
+            n = 0;
+        }
+        while (n > 0 && ((unsigned char)buf[n - 1] & 0xC0) == 0x80) {
+            n--;
+        }
+        if (n > 0) {
+            n--;
+        }
+        buf[n] = '\0';
+        Find_Changed();
+        return true;
+    }
+    if (key == SDLK_V && (SDL_GetModState() & SDL_KMOD_CTRL)) {
+        char* clip = SDL_GetClipboardText();
+
+        if (clip) {
+            Find_Type(clip);
+            SDL_free(clip);
+        }
+        return true;
+    }
+    if ((key == SDLK_RETURN || key == SDLK_KP_ENTER) && hubHitCount > 0 && buf == findText) {
+        Hub_Press(BTN_HUB_ROW_0);
+        return true;
+    }
+    if (key == SDLK_ESCAPE && buf[0]) {
+        buf[0] = '\0';
+        if (buf == findText) {
+            findAsk[0] = '\0';
+        }
+        Find_Changed();
+        return true;
+    }
+    return false;
+}
+
+static void Find_Poll(void) {
+    bool want = hubOpen && ((hubTab == HUB_SEARCH && Club_On()) || Hub_View() == HUB_SERVERS || Hub_View() == HUB_COMMANDS) && !boxOpen && !optsOpen && !langOpen && !reportOpen;
+
+    if (want != findTyping) {
+        findTyping = want;
+        if (want) {
+            SDL_StartTextInput(window);
+        } else {
+            SDL_StopTextInput(window);
+        }
+    }
+}
+
+static void Hub_Key(SDL_Keycode key) {
+    int v = Hub_View();
+
+    if ((v == HUB_SEARCH || v == HUB_SERVERS || v == HUB_COMMANDS) && findTyping && Find_Key(key)) {
+        return;
+    }
+    if (key == SDLK_ESCAPE) {
+        if (v == HUB_MATCH) {
+            hubMatchId[0] = '\0';
+            hubTab = hubFrom;
+        } else if (v == HUB_CLAN) {
+            hubClanSlug[0] = '\0';
+            hubTab = hubClanFrom;
+        } else {
+            Hub_Close();
+        }
+    } else if (key == SDLK_DOWN || key == SDLK_UP) {
+        hubGoal[v] = SDL_max(0.0f, hubGoal[v] + (key == SDLK_DOWN ? 72.0f : -72.0f));
+    } else if (key == SDLK_PAGEDOWN || key == SDLK_PAGEUP) {
+        hubGoal[v] = SDL_max(0.0f, hubGoal[v] + (key == SDLK_PAGEDOWN ? 400.0f : -400.0f));
+    } else if (key == SDLK_HOME) {
+        hubGoal[v] = 0.0f;
+    } else if (key == SDLK_END) {
+        hubGoal[v] = hubMost[v];
+    }
+}
+
+static float Scroll_Edge(float want, float most, float* pull) {
+    float got = SDL_clamp(want, 0.0f, SDL_max(most, 0.0f));
+
+    if (most > 0.0f && want != got) {
+        *pull = SDL_clamp(*pull + (want - got) * 0.5f, -PULL_MAX, PULL_MAX);
+    }
+    return got;
+}
+
+static bool Pull_Decay(float* pull, float dt) {
+    if (SDL_fabsf(*pull) < 0.3f) {
+        *pull = 0.0f;
+        return false;
+    }
+    *pull *= SDL_expf(-dt * 8.0f);
+    return true;
+}
+
+static void Hub_Wheel(float amount) {
+    int v = Hub_View();
+
+    hubGoal[v] = Scroll_Edge(hubGoal[v] - amount * 72.0f, hubMost[v], &hubPull[v]);
+}
+
+static void Hub_BarDrag(float y) {
+    int v = hubBarView;
+    float room = hubBarTrack - hubBarThumb;
+
+    if (v < 0 || room <= 0.0f) {
+        return;
+    }
+    hubGoal[v] = hubView[v] = SDL_clamp((y - hubBarTop - hubBarGrab) / room, 0.0f, 1.0f) * hubMost[v];
+    hubPull[v] = 0.0f;
+}
+
+static bool Hub_BarGrab(float x, float y) {
+    int v = hubBarView;
+    float at;
+
+    if (!hubLive || v < 0 || v != Hub_View() || hubMost[v] <= 0.0f || x < HUB_X + HUB_W - 20.0f || x >= HUB_X + HUB_W ||
+        y < hubBarTop - 8.0f || y >= hubBarTop + hubBarTrack + 8.0f) {
+        return false;
+    }
+    at = hubBarTop + (hubBarTrack - hubBarThumb) * SDL_clamp(hubView[v] / hubMost[v], 0.0f, 1.0f);
+    hubBarGrab = y >= at && y < at + hubBarThumb ? y - at : hubBarThumb * 0.5f;
+    dragMode = 3;
+    SDL_CaptureMouse(true);
+    Hub_BarDrag(y);
+    return true;
+}
+
+static void Draw_Content(void) {
+    Buttons_Hide(BTN_NEXT, BTN_OPT_D);
+    Draw_Feed(notesHeat);
+    Draw_Card();
+}
+
+static void Draw_Flashes(void) {
+    int i;
+
+    for (i = 0; i < animCount; i++) {
+        int index = animIndex[i];
+        const button_t* b = &buttons[index];
+        float t = Anim_Since(pressAt[index]), k, grow, s, w, h, r;
+
+        if (t >= 0.35f || !b->visible) {
+            continue;
+        }
+        k = 1.0f - t / 0.35f;
+        grow = 7.0f * (1.0f - k * k * k);
+        s = Press_Scale(index);
+        w = b->w * s;
+        h = b->h * s;
+        r = SDL_min(BUTTON_R, h * 0.5f);
+        Draw_Round(b->x, b->y, b->w, b->h, r, Col_Alpha(COL_WHITE, 0.14f * k * k));
+        Draw_RoundLine(b->x + (b->w - w) * 0.5f - grow, b->y + (b->h - h) * 0.5f - grow, w + grow * 2.0f, h + grow * 2.0f, r + grow,
+                       Col_Alpha(COL_WHITE, 0.4f * k));
+    }
+}
+
+static void Draw_Toasts(void) {
+    float keep = slideFade;
+    int i;
+
+    for (i = 0; i < TOAST_MAX; i++) {
+        float t, v, e, w, x, y;
+
+        if (!toasts[i].at || toasts[i].y < 0.0f) {
+            continue;
+        }
+        t = Anim_Since(toasts[i].at);
+        v = SDL_clamp(SDL_min(t / 0.3f, (TOAST_LIFE - t) / 0.35f), 0.0f, 1.0f);
+        e = 1.0f - (1.0f - v) * (1.0f - v) * (1.0f - v);
+        w = Text_Width(FONT_BODY, toasts[i].text, -1) + 44.0f;
+        x = COL_X + (COL_W - w) * 0.5f;
+        y = toasts[i].y - (1.0f - e) * 24.0f;
+        slideFade = e;
+        Draw_Round(x, y + 4.0f, w, TOAST_H, TOAST_H * 0.5f, Col_Alpha(COL_BLACK, 0.35f));
+        Draw_Round(x, y, w, TOAST_H, TOAST_H * 0.5f, COL_P4);
+        Draw_RoundLine(x, y, w, TOAST_H, TOAST_H * 0.5f, Col_Alpha(COL_WHITE, 0.08f));
+        Draw_Text(FONT_BODY, x + 22.0f, Text_Mid(FONT_BODY, y + TOAST_H * 0.5f), COL_WHITE, toasts[i].text, -1);
+    }
+    slideFade = keep;
+}
