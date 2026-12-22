@@ -207,6 +207,8 @@
 #define PIC_JOBS 32
 #define PIC_WORKERS 8
 #define PIC_BYTES 0x80000
+#define TAKE_NS 1500000u
+#define SLOT_FRESH 300000u
 #define FLAG_SIDE 22.0f
 #define CLAN_IMAGE "https://www.quakeclub.com/_next/image?url="
 #define CLAN_DEFAULT "/clans-avatars/clan-default.png"
@@ -835,11 +837,17 @@ typedef struct {
     char key[200];
     unsigned char* data;
     size_t size;
-} picNew_t;
-typedef struct {
-    char map[32];
     unsigned char* rgba;
     int w, h;
+    bool got;
+} picNew_t;
+typedef struct {
+    unsigned char* rgba;
+    int w, h;
+} pixels_t;
+typedef struct {
+    char map[32];
+    pixels_t img, mini, soft;
 } shotNew_t;
 static shot_t shots[SHOT_MAX];
 static shotNew_t shotsNew[SHOT_MAX];

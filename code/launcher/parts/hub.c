@@ -132,10 +132,27 @@ static void Hub_Draw(void) {
     View_Shift(0.0f);
 }
 
+static void Rank_Pics(int start) {
+    int i;
+
+    for (i = 0; hubRank.status == PRO_READY && i < 8; i++) {
+        Pic_Want("i:", hubTierImage[i]);
+    }
+    for (i = start; hubRank.status == PRO_READY && i < SDL_min(hubRank.count, start + 20); i++) {
+        const hubRank_t* r = &hubRank.rows[i];
+
+        Pic_Want("a:", r->avatar);
+        Pic_Want("f:", r->country);
+        Pic_Want("c:", r->clan ? (r->clanPic[0] ? r->clanPic : CLAN_DEFAULT) : "");
+        Pic_Want("R:", r->banner);
+    }
+}
+
 static void Hub_Pics(void) {
     int i;
 
     if (!hubOpen) {
+        Rank_Pics(0);
         return;
     }
     if (Hub_View() == HUB_PROFILE && Slot_Ready(&slotPlayer) && hubPlayer.status == PRO_READY) {
@@ -158,21 +175,8 @@ static void Hub_Pics(void) {
             }
         }
     }
-    if (Hub_View() == HUB_RANKING && Slot_Ready(&slotRank) && hubRank.status == PRO_READY) {
-        float first = hubView[HUB_RANKING] - 200.0f;
-        int start = SDL_max(0, (int)(first / RANK_ROW));
-
-        for (i = 0; i < 8; i++) {
-            Pic_Want("i:", hubTierImage[i]);
-        }
-        for (i = start; i < SDL_min(hubRank.count, start + 20); i++) {
-            const hubRank_t* r = &hubRank.rows[i];
-
-            Pic_Want("a:", r->avatar);
-            Pic_Want("f:", r->country);
-            Pic_Want("c:", r->clan ? (r->clanPic[0] ? r->clanPic : CLAN_DEFAULT) : "");
-            Pic_Want("R:", r->banner);
-        }
+    if (Hub_View() == HUB_RANKING && Slot_Ready(&slotRank)) {
+        Rank_Pics(SDL_max(0, (int)((hubView[HUB_RANKING] - 200.0f) / RANK_ROW)));
     }
     if (Hub_View() == HUB_DEMOS || Hub_View() == HUB_PROFILE) {
         const slot_t* s = Hub_View() == HUB_DEMOS ? &slotDemos : &slotProDemos;
@@ -260,6 +264,11 @@ static void Hub_Shots(void) {
     int i;
 
     if (!hubOpen) {
+#ifndef LAUNCHER_SHOT
+        for (i = 0; i < SDL_min(serverCount, 12); i++) {
+            Hub_WantShot(servers[i].map);
+        }
+#endif
         return;
     }
     if (Hub_View() == HUB_PROFILE && Slot_Ready(&slotStats) && hubStats.status == PRO_READY) {

@@ -44,6 +44,51 @@ static int Launcher_Fail(const char* why) {
 #ifdef LAUNCHER_SHOT
 static Uint64 probeChange, probeFrame, probeIdle, probeDraw;
 static int probeLeft = -1;
+static Uint64 tourAt, tourPoll, tourWork;
+static int tourStep = -1, tourFrames, tourSlow;
+static double tourMost, tourMostPoll, tourMostDraw;
+
+static bool Tour_Tick(void) {
+    static const int stops[] = {BTN_NAV_0 + 1, BTN_NAV_0 + 2, BTN_NAV_0 + 4, BTN_NAV_0 + 3, BTN_NAV_0 + 6, BTN_ME, BTN_NAV_0 + 5, BTN_NAV_0, BTN_NAV_0 + 2, BTN_NAV_0 + 1};
+    static const char* const names[] = {"arranque", "servidores", "ranking", "demos", "clanes", "comandos", "perfil", "partidas", "inicio", "ranking otra vez", "servidores otra vez"};
+    Uint64 t = SDL_GetTicks();
+
+    if (tourStep < 0) {
+        return true;
+    }
+    if (!tourAt) {
+        tourAt = t;
+    }
+    if (t - tourAt < (tourStep ? 1700u : 5000u)) {
+        return true;
+    }
+    SDL_Log("recorrido: %-20s cuadros %3d, sobre 12 ms %2d, peor %6.1f ms (datos %6.1f, dibujo %6.1f)", names[tourStep], tourFrames, tourSlow, tourMost, tourMostPoll, tourMostDraw);
+    tourFrames = tourSlow = 0;
+    tourMost = tourMostPoll = tourMostDraw = 0.0;
+    if (tourStep >= (int)SDL_arraysize(stops)) {
+        return false;
+    }
+    tourWork = SDL_GetTicksNS();
+    Button_Press(stops[tourStep++]);
+    tourMostPoll = (double)(SDL_GetTicksNS() - tourWork) / 1e6;
+    tourMost = tourMostPoll;
+    tourAt = t;
+    return true;
+}
+
+static void Tour_Frame(Uint64 polled, Uint64 drawn) {
+    double poll = (double)polled / 1e6, draw = (double)drawn / 1e6;
+
+    if (tourStep < 0) {
+        return;
+    }
+    tourFrames++;
+    tourSlow += poll + draw > 12.0;
+    tourMost = SDL_max(tourMost, poll + draw);
+    tourMostPoll = SDL_max(tourMostPoll, poll);
+    tourMostDraw = SDL_max(tourMostDraw, draw);
+}
+
 static bool Probe_Tick(void) {
     Uint64 t = SDL_GetTicksNS();
     int to = setup.step == STEP_SETTINGS ? STEP_DEMOS : STEP_SETTINGS;
@@ -278,6 +323,10 @@ int main(int argc, char** argv) {
     option = SDL_getenv("LAUNCHER_PROBE");
     if (option && option[0]) {
         probeLeft = atoi(option);
+    }
+    option = SDL_getenv("LAUNCHER_RECORRIDO");
+    if (option && option[0]) {
+        tourStep = 0;
     }
 #else
     gameArgs = argv + 1;
@@ -613,6 +662,9 @@ int main(int argc, char** argv) {
             }
             have = SDL_PollEvent(&event);
         }
+#ifdef LAUNCHER_SHOT
+        tourPoll = SDL_GetTicksNS();
+#endif
         if (trayAction == 1) {
             Window_FromTray();
         } else if (trayAction == 2 && Quit_Ok()) {
@@ -651,7 +703,11 @@ int main(int argc, char** argv) {
         Game_Poll();
         Taskbar_Update();
         Servers_Poll();
+#ifdef LAUNCHER_SHOT
+        if (!shot && tourStep < 0) {
+#else
         if (!shot) {
+#endif
             Update_Auto();
         }
         if (checkPending && Check_Again()) {
@@ -664,7 +720,7 @@ int main(int argc, char** argv) {
             inside = Hover_Poll();
         }
 #ifdef LAUNCHER_SHOT
-        if (!Probe_Tick()) {
+        if (!Probe_Tick() || !Tour_Tick()) {
             running = false;
         }
         if (frProbeUntil && SDL_GetTicks() >= frProbeUntil) {
@@ -678,12 +734,14 @@ int main(int argc, char** argv) {
         idle = !shot && shown && (SDL_GetWindowFlags(window) & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED | SDL_WINDOW_OCCLUDED)) != 0;
 #ifdef LAUNCHER_SHOT
         probeDraw = SDL_GetTicksNS();
+        tourPoll = probeDraw - tourPoll;
 #endif
         if (!idle) {
             Draw_Frame();
         }
 #ifdef LAUNCHER_SHOT
         probeDraw = SDL_GetTicksNS() - probeDraw;
+        Tour_Frame(tourPoll, probeDraw);
         if (shot && lastState != CHECK_RUNNING && !busy && autoSteps > 0 && install.active && !install.done && install.fail == FAIL_NONE) {
             autoSteps--;
             Install_Start();

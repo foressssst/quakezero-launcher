@@ -460,6 +460,8 @@ typedef struct {
     void* shown;
     size_t size;
     const char* name;
+    Uint64 at;
+    bool again;
 } slot_t;
 
 typedef struct {
@@ -598,8 +600,8 @@ static int Srv_Club(const char* addr);
 static SDL_Thread* hubFontThread;
 static SDL_AtomicInt hubFontState;
 static bool hubFontsTried;
-static unsigned char* hubAlpha[FONT_COUNT - FONT_HUB_FIRST];
-static int hubAlphaH[FONT_COUNT - FONT_HUB_FIRST];
+static SDL_Surface* hubSheets[FONT_COUNT - FONT_HUB_FIRST];
+static int hubFontNext;
 
 static int SDLCALL Hub_FontThread(void* unused) {
     int i;
@@ -607,8 +609,7 @@ static int SDLCALL Hub_FontThread(void* unused) {
     (void)unused;
     for (i = FONT_HUB_FIRST; i < FONT_COUNT; i++) {
         fonts[i].face = fontFaces[i];
-        hubAlpha[i - FONT_HUB_FIRST] =
-            Font_Raster(&fonts[i], &faceInfo[fontFaces[i]], fontSizes[i] * uiScale, true, i >= FONT_HUB_SCORE ? 127 : 255, &hubAlphaH[i - FONT_HUB_FIRST]);
+        hubSheets[i - FONT_HUB_FIRST] = Font_Sheet(&fonts[i], &faceInfo[fontFaces[i]], fontSizes[i] * uiScale, true, i >= FONT_HUB_SCORE ? 127 : 255);
     }
     SDL_SetAtomicInt(&hubFontState, 2);
     Wake();
@@ -626,28 +627,30 @@ static void Hub_FontsStart(void) {
     }
 }
 
-static bool Hub_FontsReady(void) {
-    int i;
+static bool Hub_FontPut(void) {
+    static bool bad;
 
-    if (hubFonts || hubFontsTried) {
-        return hubFonts;
-    }
-    Hub_FontsStart();
-    if (hubFontThread) {
-        SDL_WaitThread(hubFontThread, NULL);
-        hubFontThread = NULL;
-    }
-    if (SDL_GetAtomicInt(&hubFontState) != 2) {
+    if (hubFontsTried || SDL_GetAtomicInt(&hubFontState) != 2) {
         return false;
     }
+    if (hubFontNext < FONT_COUNT - FONT_HUB_FIRST) {
+        bad |= !Font_Upload(&fonts[FONT_HUB_FIRST + hubFontNext], hubSheets[hubFontNext]);
+        hubSheets[hubFontNext++] = NULL;
+        return true;
+    }
     hubFontsTried = true;
-    hubFonts = true;
-    for (i = FONT_HUB_FIRST; i < FONT_COUNT; i++) {
-        unsigned char* alpha = hubAlpha[i - FONT_HUB_FIRST];
+    hubFonts = !bad;
+    return false;
+}
 
-        hubAlpha[i - FONT_HUB_FIRST] = NULL;
-        if (!alpha || !Font_Upload(&fonts[i], alpha, hubAlphaH[i - FONT_HUB_FIRST])) {
-            hubFonts = false;
+static bool Hub_FontsReady(void) {
+    if (!hubFontsTried) {
+        Hub_FontsStart();
+        if (hubFontThread) {
+            SDL_WaitThread(hubFontThread, NULL);
+            hubFontThread = NULL;
+        }
+        while (Hub_FontPut()) {
         }
     }
     return hubFonts;
@@ -1694,13 +1697,19 @@ static int SDLCALL Slot_Thread(void* data) {
 
 static void Slot_Poll(slot_t* s) {
     if (SDL_GetAtomicInt(&s->state) == 2) {
+        bool stay = s->again && !SDL_strcmp(s->have, s->busy) && *(int*)s->shown == PRO_READY && *(int*)s->next != PRO_READY;
+
         SDL_WaitThread(s->thread, NULL);
         s->thread = NULL;
-        SDL_memcpy(s->shown, s->next, s->size);
-        SDL_strlcpy(s->have, s->busy, sizeof(s->have));
+        if (!stay) {
+            SDL_memcpy(s->shown, s->next, s->size);
+            SDL_strlcpy(s->have, s->busy, sizeof(s->have));
+        }
+        s->again = false;
+        s->at = SDL_GetTicks();
         SDL_SetAtomicInt(&s->state, 0);
     }
-    if (SDL_GetAtomicInt(&s->state) == 0 && s->want[0] && SDL_strcmp(s->want, s->have)) {
+    if (SDL_GetAtomicInt(&s->state) == 0 && s->want[0] && (s->again || SDL_strcmp(s->want, s->have))) {
         SDL_strlcpy(s->busy, s->want, sizeof(s->busy));
         SDL_SetAtomicInt(&s->state, 1);
         s->thread = SDL_CreateThread(Slot_Thread, s->name, s);
@@ -1708,6 +1717,7 @@ static void Slot_Poll(slot_t* s) {
             SDL_SetAtomicInt(&s->state, 0);
             SDL_strlcpy(s->have, s->want, sizeof(s->have));
             *(int*)s->shown = PRO_FAILED;
+            s->again = false;
         }
     }
 }
@@ -1737,6 +1747,19 @@ static bool Hub_Busy(void) {
     return false;
 }
 
+static void Rank_Want(void) {
+    SDL_snprintf(slotRank.want, sizeof(slotRank.want), "%s|%d", hubModeId[hubRankModes[hubRankMode]], hubRankPage);
+}
+
+static bool Hub_Warming(void) {
+#ifdef LAUNCHER_SHOT
+    if (!SDL_getenv("LAUNCHER_RECORRIDO")) {
+        return false;
+    }
+#endif
+    return hubFonts && !slotRank.at && !gameProcess && Club_On();
+}
+
 static void Hub_Want(void) {
     int i;
 
@@ -1744,6 +1767,9 @@ static void Hub_Want(void) {
         hubSlots[i]->want[0] = '\0';
     }
     if (!hubOpen) {
+        if (Hub_Warming()) {
+            Rank_Want();
+        }
         return;
     }
     if (hubWho[0]) {
@@ -1760,7 +1786,7 @@ static void Hub_Want(void) {
         SDL_strlcpy(slotMatch.want, hubMatchId, sizeof(slotMatch.want));
     }
     if (hubTab == HUB_RANKING) {
-        SDL_snprintf(slotRank.want, sizeof(slotRank.want), "%s|%d", hubModeId[hubRankModes[hubRankMode]], hubRankPage);
+        Rank_Want();
     }
     if (hubTab == HUB_DEMOS) {
         SDL_snprintf(slotDemos.want, sizeof(slotDemos.want), "%s%s|%s|%d",
@@ -1789,6 +1815,9 @@ static void Hub_Want(void) {
 static void Hub_Poll(void) {
     int i;
 
+    if (introHeat >= 1.0f && Hub_FontPut()) {
+        Wake();
+    }
     Hub_Want();
     for (i = 0; i < (int)SDL_arraysize(hubSlots); i++) {
         Slot_Poll(hubSlots[i]);
@@ -1826,6 +1855,8 @@ static void Hub_Open(int tab, const char* steamId) {
     for (i = 0; i < (int)SDL_arraysize(hubSlots); i++) {
         if (Slot_Ready(hubSlots[i]) && *(int*)hubSlots[i]->shown == PRO_FAILED) {
             hubSlots[i]->have[0] = '\0';
+        } else if (hubSlots[i]->at && SDL_GetTicks() - hubSlots[i]->at > SLOT_FRESH) {
+            hubSlots[i]->again = true;
         }
     }
     if (tab == HUB_MATCHES && hubTab != HUB_MATCHES) {
@@ -2207,6 +2238,17 @@ static unsigned char* Shot_Web(const char* file, float wide, size_t room, int* w
     return rgba;
 }
 
+static void Pixels_Copy(pixels_t* to, const unsigned char* rgba, int w, int h) {
+    size_t bytes = (size_t)w * (size_t)h * 4;
+
+    to->rgba = malloc(bytes);
+    to->w = w;
+    to->h = h;
+    if (to->rgba) {
+        SDL_memcpy(to->rgba, rgba, bytes);
+    }
+}
+
 static bool Shot_Keep(const char* map, unsigned char* rgba, int w, int h) {
     shotNew_t* n = &shotsNew[shotsNewCount];
 
@@ -2214,9 +2256,19 @@ static bool Shot_Keep(const char* map, unsigned char* rgba, int w, int h) {
         free(rgba);
         return false;
     }
-    n->rgba = rgba;
-    n->w = w;
-    n->h = h;
+    Pixels_Copy(&n->mini, rgba, w, h);
+    if (n->mini.rgba) {
+        Pixels_Shrink(n->mini.rgba, &n->mini.w, &n->mini.h, THUMB_W);
+    }
+    Pixels_Copy(&n->soft, rgba, w, h);
+    if (n->soft.rgba && !Pixels_Soft(n->soft.rgba, &n->soft.w, &n->soft.h)) {
+        free(n->soft.rgba);
+        n->soft.rgba = NULL;
+    }
+    Pixels_Shrink(rgba, &w, &h, BOX_W);
+    n->img.rgba = rgba;
+    n->img.w = w;
+    n->img.h = h;
     SDL_strlcpy(n->map, map, sizeof(n->map));
     shotsNewCount++;
     return true;
@@ -2268,6 +2320,28 @@ static void Shots_Want(const char* map) {
     }
 }
 
+static void Pixels_Take(image_t* image, pixels_t* from) {
+    if (from->rgba) {
+        Image_Upload(image, from->rgba, from->w, from->h);
+    }
+    free(from->rgba);
+    from->rgba = NULL;
+}
+
+static void Shot_Take(shotNew_t* n) {
+    static shot_t spare;
+    shot_t* s = shotCount < SHOT_MAX ? &shots[shotCount] : &spare;
+
+    SDL_zerop(s);
+    Pixels_Take(&s->mini, &n->mini);
+    Pixels_Take(&s->soft, &n->soft);
+    Pixels_Take(&s->img, &n->img);
+    if (s->img.tex && s != &spare) {
+        SDL_strlcpy(s->map, n->map, sizeof(s->map));
+        shotCount++;
+    }
+}
+
 static void Shots_Poll(void) {
     int state = SDL_GetAtomicInt(&shotsState), i;
 
@@ -2275,32 +2349,11 @@ static void Shots_Poll(void) {
         return;
     }
     if (state == 2) {
-        for (i = 0; i < 2 && shotsNewNext < shotsNewCount; i++) {
-            shotNew_t* n = &shotsNew[shotsNewNext++];
-
-            if (shotCount < SHOT_MAX) {
-                shot_t* s = &shots[shotCount];
-                size_t bytes = (size_t)n->w * (size_t)n->h * 4;
-                unsigned char* copy = malloc(bytes);
-
-                SDL_zerop(s);
-                if (copy) {
-                    SDL_memcpy(copy, n->rgba, bytes);
-                    Image_Make(&s->mini, copy, n->w, n->h, THUMB_W);
-                    SDL_memcpy(copy, n->rgba, bytes);
-                    Image_Soft(&s->soft, copy, n->w, n->h);
-                    free(copy);
-                }
-                Image_Make(&s->img, n->rgba, n->w, n->h, BOX_W);
-                if (s->img.tex) {
-                    SDL_strlcpy(s->map, n->map, sizeof(s->map));
-                    shotCount++;
-                }
-            }
-            free(n->rgba);
-            n->rgba = NULL;
+        if (shotsNewNext < shotsNewCount) {
+            Shot_Take(&shotsNew[shotsNewNext++]);
         }
         if (shotsNewNext < shotsNewCount) {
+            Wake();
             return;
         }
         shotsNewCount = shotsNewNext = 0;
@@ -2625,7 +2678,7 @@ static void Pic_Fetch(int i) {
     bytes_t bytes;
 
     SDL_strlcpy(n->key, key, sizeof(n->key));
-    n->data = NULL;
+    n->data = n->rgba = NULL;
     n->size = 0;
     if (key[0] == 'f') {
         Flag_Copy(key + 2, n);
@@ -2650,11 +2703,49 @@ static void Pic_Fetch(int i) {
     }
 }
 
+static float Pic_Target(char kind) {
+    switch (kind) {
+        case 'f':
+            return FLAG_SIDE;
+        case 'A':
+            return 104.0f;
+        case 'B':
+            return HUB_CW;
+        case 'R':
+            return 560.0f;
+        case 'i':
+            return 56.0f;
+        case 'c':
+            return 44.0f;
+        case 'z':
+            return 16.0f;
+        default:
+            return TOP_FACE;
+    }
+}
+
+static void Pic_Decode(picNew_t* n) {
+    const unsigned char* d = n->data;
+
+    if (n->size > 8 && d[0] == 0x89 && d[1] == 'P' && d[2] == 'N' && d[3] == 'G') {
+        n->rgba = Png_Rgba(d, n->size, &n->w, &n->h);
+    } else if (n->size > 3 && d[0] == 0xFF && d[1] == 0xD8) {
+        n->rgba = Jpeg_Rgba(d, n->size, 1, &n->w, &n->h);
+    }
+    if (n->rgba) {
+        Pixels_Shrink(n->rgba, &n->w, &n->h, Pic_Target(n->key[0]));
+    }
+    n->got = n->size > 0;
+    free(n->data);
+    n->data = NULL;
+}
+
 static int SDLCALL Pic_Worker(void* data) {
     int i;
 
     for (i = (int)(intptr_t)data; i < picsJobCount; i += PIC_WORKERS) {
         Pic_Fetch(i);
+        Pic_Decode(&picsNew[i]);
     }
     return 0;
 }
@@ -2715,61 +2806,39 @@ static void Pic_Want(const char* kind, const char* value) {
     SDL_strlcpy(picsJob[picsJobCount++], key, sizeof(picsJob[0]));
 }
 
-static void Pic_Decode(pic_t* pic, const unsigned char* data, size_t size, float target) {
-    if (size > 8 && data[0] == 0x89 && data[1] == 'P' && data[2] == 'N' && data[3] == 'G') {
-        Image_FromPng(&pic->img, data, (unsigned int)size, target);
-    } else if (size > 3 && data[0] == 0xFF && data[1] == 0xD8) {
-        int w = 0, h = 0, i;
-        unsigned char* rgb = Launcher_DecodeJpeg(data, (unsigned long)size, &w, &h, 1);
-        unsigned char* rgba = rgb && w > 0 && h > 0 ? malloc((size_t)w * (size_t)h * 4) : NULL;
+static void Pic_Take(picNew_t* n) {
+    pic_t* pic = Pic_Find(n->key);
 
-        for (i = 0; rgba && i < w * h; i++) {
-            rgba[i * 4 + 0] = rgb[i * 3 + 0];
-            rgba[i * 4 + 1] = rgb[i * 3 + 1];
-            rgba[i * 4 + 2] = rgb[i * 3 + 2];
-            rgba[i * 4 + 3] = 255;
-        }
-        if (rgba) {
-            Image_Make(&pic->img, rgba, w, h, target);
-            free(rgba);
-        }
-        free(rgb);
+    if (pic && n->rgba) {
+        Image_Upload(&pic->img, n->rgba, n->w, n->h);
     }
+    if (pic && (pic->img.tex || n->got || ++pic->tries >= 3)) {
+        pic->done = true;
+    } else if (pic) {
+        pic->again = SDL_GetTicks() + 3000;
+    }
+    free(n->rgba);
+    n->rgba = NULL;
 }
 
 static void Pics_Poll(void) {
+    static int next;
     int state = SDL_GetAtomicInt(&picsState), i;
 
     if (state == 1) {
         return;
     }
     if (state == 2) {
-        for (i = 0; i < picsJobCount; i++) {
-            picNew_t* n = &picsNew[i];
-            pic_t* pic = Pic_Find(n->key);
+        Uint64 start = SDL_GetTicksNS();
 
-            if (pic) {
-                if (n->data) {
-                    Pic_Decode(pic, n->data, n->size,
-                               n->key[0] == 'f'   ? FLAG_SIDE
-                               : n->key[0] == 'A' ? 104.0f
-                               : n->key[0] == 'B' ? HUB_CW
-                               : n->key[0] == 'R' ? 560.0f
-                               : n->key[0] == 'i' ? 56.0f
-                               : n->key[0] == 'c' ? 44.0f
-                               : n->key[0] == 'z' ? 16.0f
-                                                  : TOP_FACE);
-                }
-                if (pic->img.tex || n->data || ++pic->tries >= 3) {
-                    pic->done = true;
-                } else {
-                    pic->again = SDL_GetTicks() + 3000;
-                }
-            }
-            free(n->data);
-            n->data = NULL;
+        while (next < picsJobCount && SDL_GetTicksNS() - start < TAKE_NS) {
+            Pic_Take(&picsNew[next++]);
         }
-        picsJobCount = 0;
+        if (next < picsJobCount) {
+            Wake();
+            return;
+        }
+        next = 0;
         SDL_SetAtomicInt(&picsState, 0);
     }
     picsJobCount = 0;

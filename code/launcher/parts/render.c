@@ -207,28 +207,28 @@ static unsigned char Glyph_Ink(int face, unsigned char a) {
     return ink[face >= FACE_DISPLAY][a];
 }
 
-static bool Font_Upload(font_t* font, unsigned char* alpha, int atlasH) {
+static SDL_Surface* Font_Paint(int face, const unsigned char* alpha, int atlasH) {
     const int atlasW = 1024;
-    SDL_Surface* surface;
-    int i;
+    SDL_Surface* surface = SDL_CreateSurface(atlasW, atlasH, SDL_PIXELFORMAT_RGBA32);
+    int i, j;
 
-    surface = SDL_CreateSurface(atlasW, atlasH, SDL_PIXELFORMAT_RGBA32);
-    if (!surface) {
-        free(alpha);
-        return false;
-    }
-    for (i = 0; i < atlasH; i++) {
+    for (i = 0; surface && i < atlasH; i++) {
         Uint8* row = (Uint8*)surface->pixels + (size_t)i * surface->pitch;
-        int j;
 
         for (j = 0; j < atlasW; j++) {
             row[j * 4 + 0] = 255;
             row[j * 4 + 1] = 255;
             row[j * 4 + 2] = 255;
-            row[j * 4 + 3] = Glyph_Ink(font->face, alpha[(size_t)i * atlasW + j]);
+            row[j * 4 + 3] = Glyph_Ink(face, alpha[(size_t)i * atlasW + j]);
         }
     }
-    free(alpha);
+    return surface;
+}
+
+static bool Font_Upload(font_t* font, SDL_Surface* surface) {
+    if (!surface) {
+        return false;
+    }
     font->tex = SDL_CreateTextureFromSurface(renderer, surface);
     SDL_DestroySurface(surface);
     if (!font->tex) {
@@ -239,11 +239,13 @@ static bool Font_Upload(font_t* font, unsigned char* alpha, int atlasH) {
     return true;
 }
 
-static bool Font_Bake(font_t* font, const stbtt_fontinfo* info, float pixels, bool em) {
+static SDL_Surface* Font_Sheet(font_t* font, const stbtt_fontinfo* info, float pixels, bool em, int last) {
     int h = 0;
-    unsigned char* alpha = Font_Raster(font, info, pixels, em, 255, &h);
+    unsigned char* alpha = Font_Raster(font, info, pixels, em, last, &h);
+    SDL_Surface* surface = alpha ? Font_Paint(font->face, alpha, h) : NULL;
 
-    return alpha && Font_Upload(font, alpha, h);
+    free(alpha);
+    return surface;
 }
 
 static const float fontSizes[FONT_COUNT] = {
@@ -271,7 +273,7 @@ static void Fonts_Load(void) {
     }
     for (i = 0; fontsReady && i < FONT_HUB_FIRST; i++) {
         fonts[i].face = fontFaces[i];
-        fontsReady = Font_Bake(&fonts[i], &faceInfo[fontFaces[i]], fontSizes[i] * uiScale, i >= FONT_SV_NAME);
+        fontsReady = Font_Upload(&fonts[i], Font_Sheet(&fonts[i], &faceInfo[fontFaces[i]], fontSizes[i] * uiScale, i >= FONT_SV_NAME, 255));
     }
 }
 
@@ -713,14 +715,17 @@ static unsigned char* Pixels_Fit(const unsigned char* rgba, int w, int h, int ou
     return out;
 }
 
-static void Image_Make(image_t* image, unsigned char* rgba, int w, int h, float target) {
+static void Pixels_Shrink(unsigned char* rgba, int* w, int* h, float target) {
     int want = (int)(target * uiScale + 0.5f);
-    SDL_Surface* surface;
 
-    while (w / 2 >= want && h / 2 >= 1) {
-        Pixels_Halve(rgba, &w, &h);
+    while (*w / 2 >= want && *h / 2 >= 1) {
+        Pixels_Halve(rgba, w, h);
     }
-    surface = SDL_CreateSurfaceFrom(w, h, SDL_PIXELFORMAT_RGBA32, rgba, w * 4);
+}
+
+static void Image_Upload(image_t* image, unsigned char* rgba, int w, int h) {
+    SDL_Surface* surface = SDL_CreateSurfaceFrom(w, h, SDL_PIXELFORMAT_RGBA32, rgba, w * 4);
+
     if (!surface) {
         return;
     }
@@ -732,6 +737,11 @@ static void Image_Make(image_t* image, unsigned char* rgba, int w, int h, float 
         image->w = w;
         image->h = h;
     }
+}
+
+static void Image_Make(image_t* image, unsigned char* rgba, int w, int h, float target) {
+    Pixels_Shrink(rgba, &w, &h, target);
+    Image_Upload(image, rgba, w, h);
 }
 
 static void Pixels_Smear(unsigned char* p, int count, int stride) {
@@ -751,15 +761,15 @@ static void Pixels_Smear(unsigned char* p, int count, int stride) {
     }
 }
 
-static void Image_Soft(image_t* image, unsigned char* rgba, int w, int h) {
+static bool Pixels_Soft(unsigned char* rgba, int* outW, int* outH) {
     unsigned long long light = 0;
-    int i, n;
+    int i, n, w = *outW, h = *outH;
 
     while (w >= SOFT_W * 2 || h >= SOFT_W * 2) {
         Pixels_Halve(rgba, &w, &h);
     }
     if (w < 2 || h < 2) {
-        return;
+        return false;
     }
     for (i = 0; i < h; i++) {
         Pixels_Smear(rgba + (size_t)i * w * 4, w, 4);
@@ -779,7 +789,9 @@ static void Image_Soft(image_t* image, unsigned char* rgba, int w, int h) {
             rgba[i] = (unsigned char)(c * SOFT_PEAK / (c + SOFT_PEAK));
         }
     }
-    Image_Make(image, rgba, w, h, (float)w);
+    *outW = w;
+    *outH = h;
+    return true;
 }
 
 static void Image_FromJpeg(image_t* image, const unsigned char* file, size_t size, const float* box) {
@@ -842,28 +854,35 @@ static void Image_LoadHero(void) {
     }
 }
 
-static void Image_FromPng(image_t* image, const unsigned char* data, unsigned int size, float target) {
+static unsigned char* Png_Rgba(const unsigned char* data, size_t size, int* w, int* h) {
     SDL_IOStream* io = SDL_IOFromConstMem(data, size);
     SDL_Surface* file = io ? SDL_LoadPNG_IO(io, true) : NULL;
     SDL_Surface* surface = file ? SDL_ConvertSurface(file, SDL_PIXELFORMAT_RGBA32) : NULL;
-    unsigned char* rgba;
+    unsigned char* rgba = surface ? malloc((size_t)surface->w * surface->h * 4) : NULL;
     int y;
 
     if (file) {
         SDL_DestroySurface(file);
     }
-    if (!surface) {
-        return;
+    for (y = 0; rgba && y < surface->h; y++) {
+        memcpy(rgba + (size_t)y * surface->w * 4, (Uint8*)surface->pixels + (size_t)y * surface->pitch, (size_t)surface->w * 4);
     }
-    rgba = malloc((size_t)surface->w * surface->h * 4);
+    if (surface) {
+        *w = surface->w;
+        *h = surface->h;
+        SDL_DestroySurface(surface);
+    }
+    return rgba;
+}
+
+static void Image_FromPng(image_t* image, const unsigned char* data, unsigned int size, float target) {
+    int w = 0, h = 0;
+    unsigned char* rgba = Png_Rgba(data, size, &w, &h);
+
     if (rgba) {
-        for (y = 0; y < surface->h; y++) {
-            memcpy(rgba + (size_t)y * surface->w * 4, (Uint8*)surface->pixels + (size_t)y * surface->pitch, (size_t)surface->w * 4);
-        }
-        Image_Make(image, rgba, surface->w, surface->h, target);
+        Image_Make(image, rgba, w, h, target);
         free(rgba);
     }
-    SDL_DestroySurface(surface);
 }
 
 static float Seg_Dist(float px, float py, float ax, float ay, float bx, float by) {
