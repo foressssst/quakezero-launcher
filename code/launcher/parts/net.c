@@ -1096,9 +1096,13 @@ static void Notes_Fetch(const char* json) {
         p = strstr(json, name);
         if (p) {
             Json_Text(Json_Value(p, "\"browser_download_url\""), url, sizeof(url));
-            if (!SDL_strncmp(url, NOTES_URL, sizeof(NOTES_URL) - 1) && !Http_Get(url, notesFetched, sizeof(notesFetched))) {
-                notesFetched[0] = '\0';
-            }
+        } else if (!latestNotes[0]) {
+            SDL_snprintf(url, sizeof(url), NOTES_URL "%s/notas-%s.md", latestTag, langCodes[l]);
+        } else {
+            url[0] = '\0';
+        }
+        if (!SDL_strncmp(url, NOTES_URL, sizeof(NOTES_URL) - 1) && !Http_Get(url, notesFetched, sizeof(notesFetched))) {
+            notesFetched[0] = '\0';
         }
         SDL_strlcpy(notesNew[l], notesFetched, sizeof(notesNew[l]));
     }
