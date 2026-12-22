@@ -1113,7 +1113,7 @@ static void Hub_LoadMatch(const char* key, void* out) {
     while (mt->count < HUB_MEN && (p = Json_Item(p, end, item, sizeof(item))) != NULL) {
         hubMan_t* man = &mt->men[mt->count++];
         const char *w, *wend;
-        int hits = 0, shots = 0, sum = 0;
+        int hits = 0, fired = 0, sum = 0;
 
         Json_Cut(item, "\"clan\"", part, sizeof(part));
         man->clan = part[0] != '\0';
@@ -1140,7 +1140,7 @@ static void Hub_LoadMatch(const char* key, void* out) {
                     man->weapons[i].acc = Json_Number(part, "\"accuracy\"", &have);
                     man->weapons[i].used = man->weapons[i].shots > 0;
                     hits += man->weapons[i].hits;
-                    shots += man->weapons[i].shots;
+                    fired += man->weapons[i].shots;
                     sum += man->weapons[i].damage;
                 }
             }
@@ -1152,7 +1152,7 @@ static void Hub_LoadMatch(const char* key, void* out) {
         man->deaths = Json_Int(item, "\"deaths\"", NULL);
         man->score = Json_Int(item, "\"score\"", NULL);
         man->damage = sum ? sum : Json_Int(item, "\"damageDealt\"", NULL);
-        man->aim = shots ? (int)SDL_floorf((float)hits * 100.0f / (float)shots + 0.5f) : 0;
+        man->aim = fired ? (int)SDL_floorf((float)hits * 100.0f / (float)fired + 0.5f) : 0;
         man->perf = Json_Number(item, "\"performance\"", &man->havePerf);
         man->eloChange = Json_Int(item, "\"eloChange\"", NULL);
         man->elo = Json_Int(item, "\"eloAfter\"", &have);
@@ -2305,7 +2305,7 @@ static void Profile_Load(profile_t* pr) {
     char* text = malloc(PRO_TEXT);
     const char* p;
     float v;
-    bool have, shots;
+    bool have, fired;
     int i;
 
     pr->status = PRO_FAILED;
@@ -2391,15 +2391,15 @@ static void Profile_Load(profile_t* pr) {
         }
         p = SDL_strstr(text, "\"LG\":{");
         if (p) {
-            shots = Json_Number(p, "\"totalShots\"", &have) > 0.0f && have;
+            fired = Json_Number(p, "\"totalShots\"", &have) > 0.0f && have;
             pr->lg = Json_Number(p, "\"accuracy\"", &have);
-            pr->haveLg = shots && have;
+            pr->haveLg = fired && have;
         }
         p = SDL_strstr(text, "\"RG\":{");
         if (p) {
-            shots = Json_Number(p, "\"totalShots\"", &have) > 0.0f && have;
+            fired = Json_Number(p, "\"totalShots\"", &have) > 0.0f && have;
             pr->rg = Json_Number(p, "\"accuracy\"", &have);
-            pr->haveRg = shots && have;
+            pr->haveRg = fired && have;
         }
     }
     pr->status = PRO_READY;

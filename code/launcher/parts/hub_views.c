@@ -1424,7 +1424,7 @@ static void Local_Folder(void) {
     Path_Reveal(path);
 }
 
-static void Local_Row(const localDemo_t* d, int index, float x, float y, float w, const float* col, bool days) {
+static void Local_Row(const localDemo_t* d, int index, float x, float y, const float* col, bool days) {
     char line[160], size[24], when[24];
     float mid = y + LOCAL_ROW * 0.5f, bh = 32.0f, by = mid - bh * 0.5f;
     Uint32 ink;
@@ -1491,7 +1491,7 @@ static float Local_View(float y, float top) {
             ry += DEMO_DAY;
         }
         if (Hub_Visible(ry, LOCAL_ROW)) {
-            Local_Row(&localDemos[i], i, x, ry, w, col, days);
+            Local_Row(&localDemos[i], i, x, ry, col, days);
         }
         ry += LOCAL_ROW;
     }

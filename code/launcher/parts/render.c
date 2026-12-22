@@ -541,7 +541,7 @@ static int Glyph_Emoji(const font_t* font, Uint32 cp, glyph_t* g) {
 }
 
 static const glyph_t* Glyph_Get(int fontIndex, Uint32 cp, SDL_Texture** tex) {
-    static const glyph_t none;
+    static const glyph_t none = {0};
     font_t* font = &fonts[fontIndex];
     unsigned slot;
     extra_t* e;

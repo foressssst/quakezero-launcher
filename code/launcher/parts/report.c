@@ -312,7 +312,7 @@ static void Report_Dump(reportBuf_t* body, reportBuf_t* view, const char* bound)
     if (!SDL_GetPathInfo(path, &dump) || dump.type != SDL_PATHTYPE_FILE || dump.size > REPORT_DUMP_MAX) {
         return;
     }
-    if (!SDL_GetPathInfo(txt, &crash) || dump.modify_time + SDL_SECONDS_TO_NS(120) < crash.modify_time) {
+    if (!SDL_GetPathInfo(txt, &crash) || dump.modify_time + (SDL_Time)SDL_SECONDS_TO_NS(120) < crash.modify_time) {
         return;
     }
     data = SDL_LoadFile(path, &n);
