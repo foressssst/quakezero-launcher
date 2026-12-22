@@ -1028,7 +1028,7 @@ static int Button_At(float x, float y) {
             return i;
         }
     }
-    for (i = Friends_Over(x, y) ? BTN_FR_STEAM : 0; i < BTN_COUNT; i++) {
+    for (i = Friends_Card(x, y) ? BTN_FR_ACT_0 : Friends_Over(x, y) ? BTN_FR_STEAM : 0; i < BTN_COUNT; i++) {
         if (Button_Has(i, x, y)) {
             return i;
         }

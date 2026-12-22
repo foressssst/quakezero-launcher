@@ -107,13 +107,14 @@ static void Shot_Clicks(void) {
         moreHeat = moreOpen ? 1.0f : 0.0f;
         optsHeat = optsOpen ? 1.0f : 0.0f;
         langHeat = langOpen ? 1.0f : 0.0f;
+        frPickHeat = frPick ? 1.0f : 0.0f;
         boxHeat = boxOpen ? 1.0f : 0.0f;
         Draw_Frame();
         hit = Button_At(x, y);
         Button_Press(hit);
         Friends_Poll();
-        SDL_Log("clic %.0f,%.0f: boton %d, hub %d, vista %d, mas %d, cuadro %d, amigos %d, ajustes %d, idiomas %d", x, y, hit, (int)hubOpen, (int)Hub_View(), (int)moreOpen,
-                (int)boxOpen, (int)frWide, (int)optsOpen, (int)langOpen);
+        SDL_Log("clic %.0f,%.0f: boton %d, hub %d, vista %d, mas %d, cuadro %d, ficha %d, amigos %d, ajustes %d, idiomas %d", x, y, hit, (int)hubOpen, (int)Hub_View(), (int)moreOpen,
+                (int)boxOpen, frPick ? (int)(frPick % 100) + 1 : 0, (int)frWide, (int)optsOpen, (int)langOpen);
         list = SDL_strchr(list, ';');
         list = list ? list + 1 : NULL;
     }
@@ -731,6 +732,7 @@ int main(int argc, char** argv) {
             }
 #endif
             optsHeat = optsOpen ? 1.0f : 0.0f;
+            frPickHeat = frPick ? 1.0f : 0.0f;
             frontDim = Front_HasMen() ? 1.0f : 0.0f;
             langHeat = langOpen ? 1.0f : 0.0f;
             moreHeat = moreOpen ? 1.0f : 0.0f;

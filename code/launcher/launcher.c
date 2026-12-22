@@ -274,6 +274,9 @@
 #define FR_SECTION 30.0f
 #define FR_GAP 6.0f
 #define FR_AVATAR 32.0f
+#define FR_CARD_W 264.0f
+#define FR_CARD_ROW 38.0f
+#define FR_CARD_HEAD 64.0f
 #define FR_ROWS 48
 #define FR_SPOTS 512
 #define FR_SPOT_EVERY 45000
@@ -430,6 +433,7 @@ enum { LINE_BLANK, LINE_HEAD, LINE_BULLET, LINE_TEXT };
 enum { VULKAN_PROBING, VULKAN_USABLE, VULKAN_MISSING };
 #define VULKAN_CHECK "--vulkan-check"
 enum { LANG_ES, LANG_EN, LANG_PT, LANG_RU, LANG_DE, LANG_ZH, LANG_JA, LANG_COUNT };
+enum { FRA_JOIN, FRA_SEE, FRA_INVITE, FRA_CLUB, FRA_STEAM, FRA_CHAT, FRA_COUNT };
 enum {
     BTN_PLAY,
     BTN_UPDATE,
@@ -492,6 +496,8 @@ enum {
     BTN_SRV_SORT_LAST = BTN_SRV_SORT_0 + 3,
     BTN_HUB_ROW_0,
     BTN_HUB = BTN_HUB_ROW_0 + HUB_ROWS,
+    BTN_FR_ACT_0,
+    BTN_FR_CARD = BTN_FR_ACT_0 + FRA_COUNT,
     BTN_FR_STEAM,
     BTN_FR_FOLD,
     BTN_FR_RAIL,
@@ -911,6 +917,8 @@ static SDL_Thread* backThread;
 static unsigned char* backPixels;
 static int backW, backH;
 static bool frWide, frRail, srvClub;
+static Uint64 frPick;
+static float frPickMid, frPickHeat, frCardX, frCardY, frCardH;
 static SDL_AtomicInt jobRun, jobKb, jobStop, pickState, jobTotal, jobPhase, jobFail;
 static SDL_Thread* jobThread;
 static int jobKind;
@@ -960,6 +968,8 @@ static bool frOpen, frFold = true, frSample, frForce, frCardInvite;
 static Uint64 frProbeUntil;
 static float frListGoal, frListView, frListPull, frListMost;
 static bool Friends_Over(float x, float y);
+static bool Friends_Card(float x, float y);
+static Uint64 frLast;
 static bool Fr_CanInvite(void);
 static bool Fr_Addr(const char* s);
 static float Box_Invite(float x, float y, float w, bool draw);

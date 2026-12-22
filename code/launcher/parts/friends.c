@@ -296,7 +296,7 @@ static void Fr_SpotPoll(void) {
         Fr_Enrich();
         return;
     }
-    if (frSample || !frOpen || frState != STEAMF_UP || !serversLoaded || (frSpotWhen && now - frSpotWhen < FR_SPOT_EVERY)) {
+    if (frSample || !(frOpen || frRail) || frState != STEAMF_UP || !serversLoaded || (frSpotWhen && now - frSpotWhen < FR_SPOT_EVERY)) {
         return;
     }
     for (i = 0; i < frCount && !want; i++) {
@@ -516,12 +516,16 @@ static void Fr_Row(int k, int index, float x, float y, float w, float h, float t
     char line[200];
     float clipTop = SDL_max(y, top), clipBottom = SDL_min(y + h, bottom), right = x + w - 10.0f, ax = x + 8.0f;
     float ay = y + (FR_ROW - FR_AVATAR) * 0.5f, hot = SDL_max(heat[BTN_FR_ROW_0 + k], heat[BTN_FR_JOIN_0 + k]), tx, limit;
-    bool card = Fr_Addr(f->connect);
+    bool card = Fr_Addr(f->connect), picked = frPick == f->id;
     bool invite = myMatch[0] && f->persona != STEAMF_OFF && SDL_strcmp(f->connect, myMatch);
     Uint32 color = Fr_Color(f);
 
     frRowId[k] = f->id;
-    Button_Set(BTN_FR_ROW_0 + k, x, clipTop, w, clipBottom - clipTop, frOpen && card && clipBottom > clipTop + 1.0f);
+    Button_Set(BTN_FR_ROW_0 + k, x, clipTop, w, clipBottom - clipTop, frOpen && clipBottom > clipTop + 1.0f);
+    if (picked) {
+        frPickMid = y + FR_ROW * 0.5f;
+        hot = 1.0f;
+    }
     if (hot > 0.0f) {
         Draw_Round(x, y, w, h, ROW_R, Col_Alpha(COL_P3, hot));
     }
@@ -766,30 +770,171 @@ static void Fr_Icon(float x, float mid, Uint32 rgba) {
     Draw_Round(x + 1.0f, mid + 1.0f, 16.0f, 8.0f, 4.0f, rgba);
 }
 
-static void Friends_Rail(void) {
-    float x = COL_LEFT + COL_WIDE - FR_RAIL, y = FR_Y, hot = heat[BTN_FR_RAIL];
-    int i, most = SDL_min(frOnline, (int)((FR_H - FR_RAIL) / (FR_RAIL + 8.0f))), shown = frOnline > most ? most - 1 : most;
-    char more[16];
+static void Rail_Tip(int index, float y, const char* name, const char* line) {
+    float hot = heat[index], w = SDL_min(SDL_max(Name_Width(FONT_SV_NAME, name, 0.5f, 220.0f), Text_Width(FONT_SV_OF, line, -1)), 220.0f) + 28.0f;
+    float x = COL_LEFT + COL_WIDE - FR_RAIL - 10.0f - w, keep = slideFade;
 
-    Button_Set(BTN_FR_RAIL, x - 6.0f, y - 6.0f, FR_RAIL + 12.0f, (FR_RAIL + 8.0f) * (float)(most + 1) + 4.0f, true);
-    Draw_Round(x, y, FR_RAIL, FR_RAIL, 10.0f, Col_Alpha(COL_WHITE, 0.13f + 0.10f * hot));
-    Fr_Icon(x + 9.0f, y + FR_RAIL * 0.5f, COL_WHITE);
-    if (Fr_Notice() >= 0) {
+    if (hot <= 0.0f || frPick) {
         return;
     }
-    for (i = 0; i < shown; i++) {
-        const steamFriend_t* f = &frList[frOrder[i]];
+    slideFade *= hot;
+    Draw_Round(x, y - 4.0f, w, FR_RAIL + 8.0f, ROW_R, Col_Alpha(COL_P1, 0.95f));
+    Draw_NameFit(FONT_SV_NAME, x + 14.0f, y + FR_RAIL * 0.5f - 8.0f, COL_WHITE, name, 0.5f, w - 28.0f);
+    Draw_Text(FONT_SV_OF, x + 14.0f, Text_Mid(FONT_SV_OF, y + FR_RAIL * 0.5f + 9.0f), COL_W70, Text_Fit(FONT_SV_OF, line, w - 28.0f), -1);
+    slideFade = keep;
+}
 
+static void Rail_Friend(int k, int index, float x, float y) {
+    const steamFriend_t* f = &frList[index];
+    char line[200];
+    float hot = heat[BTN_FR_ROW_0 + k];
+
+    frRowId[k] = f->id;
+    Button_Set(BTN_FR_ROW_0 + k, x - 6.0f, y - 4.0f, FR_RAIL + 12.0f, FR_RAIL + 8.0f, true);
+    if (f->id == frPick) {
+        frPickMid = y + FR_RAIL * 0.5f;
+        hot = 1.0f;
+    }
+    Fr_Face(index, x, y, FR_RAIL, 10.0f);
+    if (hot > 0.0f) {
+        Draw_RoundLine(x, y, FR_RAIL, FR_RAIL, 10.0f, Col_Alpha(COL_WHITE, hot));
+    }
+    Draw_Round(x + FR_RAIL - 9.0f, y + FR_RAIL - 9.0f, 13.0f, 13.0f, 6.5f, COL_PAGE);
+    Draw_Round(x + FR_RAIL - 6.5f, y + FR_RAIL - 6.5f, 8.0f, 8.0f, 4.0f, Fr_Color(f) | 0xFFu);
+    Fr_StateText(f, line, sizeof(line));
+    Rail_Tip(BTN_FR_ROW_0 + k, y, f->name, line);
+}
+
+static void Friends_Rail(void) {
+    float x = COL_LEFT + COL_WIDE - FR_RAIL, y = FR_Y;
+    int i, most = SDL_min(frOnline, (int)((FR_H - FR_RAIL) / (FR_RAIL + 8.0f))), shown = frOnline > most ? most - 1 : most;
+    char line[48];
+
+    Button_Set(BTN_FR_RAIL, x - 6.0f, y - 6.0f, FR_RAIL + 12.0f, FR_RAIL + 10.0f, true);
+    Draw_Round(x, y, FR_RAIL, FR_RAIL, 10.0f, Col_Alpha(COL_WHITE, 0.13f + 0.12f * heat[BTN_FR_RAIL]));
+    Fr_Icon(x + 9.0f, y + FR_RAIL * 0.5f, COL_WHITE);
+    if (Fr_Notice() >= 0) {
+        Rail_Tip(BTN_FR_RAIL, y, T(TXT_FR_TITLE), T(Fr_Notice()));
+        return;
+    }
+    SDL_snprintf(line, sizeof(line), T(TXT_FR_ONLINE), frOnline);
+    Rail_Tip(BTN_FR_RAIL, y, T(TXT_FR_TITLE), line);
+    for (i = 0; i < shown; i++) {
         y += FR_RAIL + 8.0f;
-        Fr_Face(frOrder[i], x, y, FR_RAIL, 10.0f);
-        Draw_Round(x + FR_RAIL - 9.0f, y + FR_RAIL - 9.0f, 13.0f, 13.0f, 6.5f, COL_PAGE);
-        Draw_Round(x + FR_RAIL - 6.5f, y + FR_RAIL - 6.5f, 8.0f, 8.0f, 4.0f, Fr_Color(f) | 0xFFu);
+        Rail_Friend(i, frOrder[i], x, y);
     }
     if (shown < frOnline) {
         y += FR_RAIL + 8.0f;
-        SDL_snprintf(more, sizeof(more), "+%d", frOnline - shown);
-        Draw_Round(x, y, FR_RAIL, FR_RAIL, 10.0f, Col_Alpha(COL_PAGE, 0.80f));
-        Draw_Text(FONT_SV_COUNT, x + (FR_RAIL - Text_Width(FONT_SV_COUNT, more, -1)) * 0.5f, Text_Mid(FONT_SV_COUNT, y + FR_RAIL * 0.5f), COL_WHITE, more, -1);
+        SDL_snprintf(line, sizeof(line), "+%d", frOnline - shown);
+        Button_Set(BTN_FR_FOLD, x - 6.0f, y - 4.0f, FR_RAIL + 12.0f, FR_RAIL + 8.0f, true);
+        Draw_Round(x, y, FR_RAIL, FR_RAIL, 10.0f, Col_Mix(Col_Alpha(COL_PAGE, 0.80f), COL_P4, heat[BTN_FR_FOLD]));
+        Draw_Text(FONT_SV_COUNT, x + (FR_RAIL - Text_Width(FONT_SV_COUNT, line, -1)) * 0.5f, Text_Mid(FONT_SV_COUNT, y + FR_RAIL * 0.5f), COL_WHITE, line, -1);
+    }
+}
+
+static bool Friends_Card(float x, float y) {
+    return frPick && !boxOpen && x >= frCardX && x < frCardX + FR_CARD_W && y >= frCardY && y < frCardY + frCardH;
+}
+
+static bool Fr_Can(const steamFriend_t* f, int act) {
+    bool away = SDL_strcmp(f->connect, myMatch) != 0;
+
+    switch (act) {
+        case FRA_JOIN:
+        case FRA_SEE:
+            return away && Fr_Addr(f->connect);
+        case FRA_INVITE:
+            return away && myMatch[0] && f->persona != STEAMF_OFF;
+        case FRA_CLUB:
+            return Club_On();
+        default:
+            return true;
+    }
+}
+
+static void Card_Row(const steamFriend_t* f, int act, float y) {
+    static const int labels[FRA_COUNT] = {TXT_FR_JOIN, TXT_SEE_SERVER, TXT_INVITE, TXT_FR_CLUB, TXT_FR_STEAM_PAGE, TXT_FR_CHAT};
+    int index = BTN_FR_ACT_0 + act;
+    bool sent = act == FRA_INVITE && Fr_MatchInvited(f->id), main = act == FRA_JOIN;
+    const char* text = T(sent ? TXT_INVITED : labels[act]);
+    float x = frCardX + MENU_PAD, w = FR_CARD_W - MENU_PAD * 2.0f, mid = y + FR_CARD_ROW * 0.5f, hot = heat[index];
+
+    Button_Set(index, x, y, w, FR_CARD_ROW, frPick != 0 && !sent);
+    if (main) {
+        Draw_Round(x + 4.0f, y + 1.0f, w - 8.0f, FR_CARD_ROW - 4.0f, PILL, Col_Mix(COL_W85, COL_WHITE, hot));
+        Draw_Caps(FONT_BOXBTN, x + (w - Caps_Width(FONT_BOXBTN, text, TRACK_BUTTON)) * 0.5f, mid - 1.0f, COL_INK, text, TRACK_BUTTON);
+        return;
+    }
+    if (hot > 0.0f) {
+        Draw_Round(x, y, w, FR_CARD_ROW, ITEM_R, Col_Alpha(COL_P3, hot));
+    }
+    Draw_Text(FONT_TEXT, x + 12.0f, Text_Mid(FONT_TEXT, mid), sent ? COL_W70 : Col_Mix(COL_W85, COL_WHITE, hot), text, -1);
+}
+
+static void Friends_CardDraw(void) {
+    static Uint64 shown;
+    const steamFriend_t* f;
+    char line[200];
+    float keep = slideFade, y, head = FR_CARD_HEAD, tx, room;
+    int index, act;
+
+    shown = frPick ? frPick : shown;
+    index = frPickHeat > 0.0f ? Fr_Find(shown) : -1;
+    if (index < 0) {
+        return;
+    }
+    f = &frList[index];
+    head += Fr_HasTail(f) ? 18.0f : 0.0f;
+    frCardH = head + MENU_PAD * 2.0f;
+    for (act = 0; act < FRA_COUNT; act++) {
+        frCardH += Fr_Can(f, act) ? FR_CARD_ROW : 0.0f;
+    }
+    frCardX = (frOpen ? FR_X : COL_LEFT + COL_WIDE - FR_RAIL) - 12.0f - FR_CARD_W;
+    frCardY = SDL_clamp(frPickMid - FR_CARD_HEAD * 0.5f, FR_Y, SDL_max(FR_Y, FR_Y + FR_H - frCardH));
+    slideFade *= frPickHeat;
+    Button_Set(BTN_FR_CARD, frCardX, frCardY, FR_CARD_W, frCardH, frPick != 0);
+    Menu_Sheet(frCardX, frCardY, FR_CARD_W, frCardH, 1.0f);
+    Fr_Face(index, frCardX + 16.0f, frCardY + 14.0f, 40.0f, 10.0f);
+    tx = frCardX + 68.0f;
+    room = FR_CARD_W - 84.0f;
+    Draw_NameFit(FONT_SV_COUNT, tx, frCardY + 25.0f, COL_WHITE, f->name, 0.5f, room);
+    Fr_State(f, tx, frCardY + 44.0f, Fr_Color(f) | 0xFFu, room);
+    if (Fr_HasTail(f)) {
+        Fr_Line(f, line, sizeof(line), room);
+        Draw_Text(FONT_SV_OF, tx, Text_Mid(FONT_SV_OF, frCardY + 62.0f), COL_W70, line, -1);
+    }
+    y = frCardY + head + MENU_PAD;
+    for (act = 0; act < FRA_COUNT; act++) {
+        if (Fr_Can(f, act)) {
+            Card_Row(f, act, y);
+            y += FR_CARD_ROW;
+        }
+    }
+    slideFade = keep;
+}
+
+static void Fr_Act(int act) {
+    char text[96];
+
+    switch (act) {
+        case FRA_JOIN:
+            Fr_Join(frLast);
+            break;
+        case FRA_SEE:
+            Fr_Card(frLast);
+            break;
+        case FRA_INVITE:
+            Fr_MatchInvite(frLast);
+            frPick = frLast;
+            break;
+        case FRA_CLUB:
+            SDL_snprintf(text, sizeof(text), "%" SDL_PRIu64, frLast);
+            Hub_Open(HUB_PROFILE, text);
+            break;
+        default:
+            SDL_snprintf(text, sizeof(text), act == FRA_CHAT ? "steam://friends/message/%" SDL_PRIu64 : "steam://url/SteamIDPage/%" SDL_PRIu64, frLast);
+            SDL_OpenURL(text);
+            break;
     }
 }
 
@@ -802,6 +947,7 @@ static void Friends_Draw(void) {
     slideFade = hubFonts ? SDL_clamp(1.0f - hubHeat / 0.4f, 0.0f, 1.0f) : 1.0f;
     if (frRail) {
         Friends_Rail();
+        Friends_CardDraw();
         slideFade = keep;
         return;
     }
@@ -811,6 +957,7 @@ static void Friends_Draw(void) {
     Draw_Snow(2, px, py, FR_W, 4.1f);
     Friends_Head(px, py);
     Friends_List(px, py);
+    Friends_CardDraw();
     slideFade = keep;
 }
 
@@ -870,7 +1017,11 @@ static void Friends_Poll(void) {
 }
 
 static void Friends_Press(int index) {
-    if (index == BTN_FR_RAIL) {
+    if (index >= BTN_FR_ACT_0 && index < BTN_FR_CARD) {
+        Fr_Act(index - BTN_FR_ACT_0);
+    } else if (index == BTN_FR_CARD) {
+        frPick = frLast;
+    } else if (index == BTN_FR_RAIL || (index == BTN_FR_FOLD && frRail)) {
         frWide = !frWide;
         Settings_Save();
     } else if (index == BTN_FR_FOLD) {
@@ -881,7 +1032,7 @@ static void Friends_Press(int index) {
     } else if (index >= BTN_FR_JOIN_0 && index < BTN_FR_ROW_0) {
         Fr_Join(frRowId[index - BTN_FR_JOIN_0]);
     } else if (index >= BTN_FR_ROW_0 && index < BTN_FR_INV_0) {
-        Fr_Card(frRowId[index - BTN_FR_ROW_0]);
+        frPick = frLast == frRowId[index - BTN_FR_ROW_0] ? 0 : frRowId[index - BTN_FR_ROW_0];
     } else if (index >= BTN_FR_INV_0 && index < BTN_FR_PANEL) {
         Fr_MatchInvite(frRowId[index - BTN_FR_INV_0]);
     }
@@ -891,6 +1042,7 @@ static bool Friends_Wheel(float x, float y, float amount) {
     if (!Friends_Over(x, y)) {
         return false;
     }
+    frPick = 0;
     frListGoal = Scroll_Edge(frListGoal - amount * 60.0f, frListMost, &frListPull);
     return true;
 }
@@ -1020,6 +1172,9 @@ static void Friends_Sample(const char* mode) {
     }
     Fr_Sort();
     Fr_Enrich();
+    if (!SDL_strncmp(mode, "ficha", 5)) {
+        frPick = FR_SAMPLE_ID + (Uint64)SDL_atoi(mode + 5);
+    }
     if (!SDL_strcmp(mode, "tarjeta") || !SDL_strcmp(mode, "invitar") || !SDL_strcmp(mode, "afuera")) {
         frCardWant = FR_SAMPLE_ID + (mode[0] == 'a' ? 1 : 0);
         frCardInvite = mode[0] == 'i';

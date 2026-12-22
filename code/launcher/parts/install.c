@@ -146,13 +146,15 @@ static void Sort_Save(char* text, size_t size) {
 }
 
 static bool Menus_Open(void) {
-    return optsOpen || langOpen || moreOpen;
+    return optsOpen || langOpen || moreOpen || frPick;
 }
 
 static void Menus_Close(void) {
     optsOpen = false;
     langOpen = false;
     moreOpen = false;
+    frLast = frPick;
+    frPick = 0;
 }
 
 static void Settings_Write(const char* root);

@@ -207,7 +207,7 @@ static void Draw_Frame(void) {
     if (boxOpen) {
         Buttons_Hide(BTN_PLAY, BTN_OPTS);
         Buttons_Hide(BTN_MENU_0, BTN_MAN_MORE);
-        Buttons_Hide(BTN_FR_STEAM, BTN_FR_PANEL);
+        Buttons_Hide(BTN_FR_ACT_0, BTN_FR_PANEL);
     }
     Draw_Box();
     if (reportOpen || reportHeat > 0.0f) {
@@ -323,6 +323,7 @@ static bool Heat_Update(float dt, bool notes) {
     moving |= Ease(&optsHeat, optsOpen ? 1.0f : 0.0f, dt * 7.0f);
     moving |= Ease(&langHeat, langOpen ? 1.0f : 0.0f, dt * 7.0f);
     moving |= Ease(&moreHeat, moreOpen ? 1.0f : 0.0f, dt * 7.0f);
+    moving |= Ease(&frPickHeat, frPick ? 1.0f : 0.0f, dt * 7.0f);
     moving |= Hub_Update(dt);
     moving |= SDL_GetTicks() < rollUntil;
     moving |= Toast_Update(dt);
@@ -362,7 +363,7 @@ static void Hot_Set(int index) {
     }
     hotButton = index;
     if (cursorArrow && cursorHand) {
-        SDL_SetCursor(index >= 0 && index != BTN_HUB && index != BTN_FR_PANEL ? cursorHand : cursorArrow);
+        SDL_SetCursor(index >= 0 && index != BTN_HUB && index != BTN_FR_PANEL && index != BTN_FR_CARD ? cursorHand : cursorArrow);
     }
 }
 
@@ -560,7 +561,7 @@ static bool Button_Press(int index) {
         Hub_Press(index);
         return false;
     }
-    if (index >= BTN_FR_STEAM && index <= BTN_FR_PANEL) {
+    if (index >= BTN_FR_ACT_0 && index <= BTN_FR_PANEL) {
         Friends_Press(index);
         return false;
     }

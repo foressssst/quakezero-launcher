@@ -565,6 +565,7 @@ static int Nav_Active(void) {
 }
 
 static float Draw_CapsFit(int fontIndex, float x, float mid, Uint32 rgba, const char* text, float track, float width);
+static float Name_Width(int fontIndex, const char* raw, float track, float most);
 
 static float Nav_MoreWidth(void) {
     return Caps_Width(FONT_NAV, T(TXT_NAV_MORE), TRACK_NAV) + 4.0f + MORE_ICON;
@@ -705,6 +706,16 @@ static float Draw_CapsFit(int fontIndex, float x, float mid, Uint32 rgba, const 
     Draw_Text(fontIndex, x, Text_Mid(fontIndex, mid), rgba, fit, -1);
     textTrack = 0.0f;
     return width;
+}
+
+static float Name_Width(int fontIndex, const char* raw, float track, float most) {
+    nameRune_t r[NAME_RUNES + 3];
+    float w;
+
+    textTrack = track;
+    w = Runes_Width(fontIndex, r, Name_Runes(raw, r, NAME_RUNES));
+    textTrack = 0.0f;
+    return SDL_min(w, most);
 }
 
 static float Draw_NameFit(int fontIndex, float x, float mid, Uint32 rgba, const char* raw, float track, float width) {
@@ -1419,12 +1430,14 @@ static float Menu_Drop(float open) {
     return (open - 1.0f) * 6.0f;
 }
 
-static void Menu_Back(float x, float w, float h, float open) {
-    float y = OPTS_Y + Menu_Drop(open);
-
+static void Menu_Sheet(float x, float y, float w, float h, float open) {
     Draw_Shadow(x, y, w, h, BUTTON_R, open);
     Draw_Round(x - 1.0f, y - 1.0f, w + 2.0f, h + 2.0f, BUTTON_R + 1.0f, Col_Alpha(COL_P4, open));
     Draw_Round(x, y, w, h, BUTTON_R, Col_Alpha(COL_P1, open));
+}
+
+static void Menu_Back(float x, float w, float h, float open) {
+    Menu_Sheet(x, OPTS_Y + Menu_Drop(open), w, h, open);
 }
 
 static void Menu_Item(const button_t* b, float hot, bool current, float open) {
