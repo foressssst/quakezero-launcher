@@ -330,7 +330,7 @@ static void Sort_Click(int list, int col) {
 static bool Hub_Press(int index) {
     int v = Hub_View(), k;
 
-    if (index >= BTN_HUB_MODE_0 && index < BTN_HUB_MODE_0 + HUB_MODES + 1) {
+    if (index >= BTN_HUB_MODE_0 && index < BTN_HUB_SEASON_0) {
         int i = index - BTN_HUB_MODE_0;
 
         if (v == HUB_PROFILE && i < HUB_MODES) {
