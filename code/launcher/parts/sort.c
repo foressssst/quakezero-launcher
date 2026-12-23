@@ -1,4 +1,3 @@
-static float Hub_Hit(int kind, int index, const char* id, float x, float y, float w, float h);
 
 static bool Sort_Rises(int list, int col) {
     switch (list) {

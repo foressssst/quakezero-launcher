@@ -1,3 +1,5 @@
+static float Hub_Hit(int kind, int index, const char* id, float x, float y, float w, float h);
+
 static unsigned char noteInk[NOTES_RUN];
 static int noteDeep;
 
@@ -112,6 +114,23 @@ static float Rich_Width(const char* line, int from, int to) {
     return w;
 }
 
+static float Rich_Copy(const char* line, int from, float x, float y, float w) {
+    char code[sizeof(hubHits[0].id)];
+    int start = from, end = from;
+
+    while (start > 0 && noteInk[start - 1] == INK_CODE) {
+        start--;
+    }
+    while (line[end] && noteInk[end] == INK_CODE) {
+        end++;
+    }
+    if (end - start >= (int)sizeof(code)) {
+        return 0.0f;
+    }
+    SDL_strlcpy(code, line + start, (size_t)(end - start) + 1);
+    return Hub_Hit(HIT_COMMAND, 0, code, x, y, w, NOTES_LINE);
+}
+
 static void Rich_Draw(const char* line, int from, int to, float x, float y) {
     if (y + NOTES_LINE < hubClipTop || y > hubClipBottom) {
         return;
@@ -121,7 +140,7 @@ static void Rich_Draw(const char* line, int from, int to, float x, float y) {
         float w = Rich_Width(line, from, end);
 
         if (noteInk[from] == INK_CODE) {
-            Draw_Round(x, y + 2.0f, w, NOTES_LINE - 4.0f, 5.0f, Col_Alpha(COL_WHITE, 0.10f));
+            Draw_Round(x, y + 2.0f, w, NOTES_LINE - 4.0f, 5.0f, Col_Alpha(COL_WHITE, 0.10f + 0.12f * Rich_Copy(line, from, x, y, w)));
         }
         Draw_Text(font, x + Rich_Pad(line, from, from - 1), y + (NOTES_LINE - Font_Height(font)) * 0.5f, noteInk[from] == INK_PLAIN ? COL_W85 : COL_WHITE, line + from,
                   end - from);
