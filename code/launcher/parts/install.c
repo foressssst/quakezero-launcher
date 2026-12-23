@@ -159,7 +159,9 @@ static void Menus_Close(void) {
 }
 
 static void Settings_Write(const char* root);
-static void Fav_Parse(const char* list);
+static void Fav_Add(const char* addr);
+static void Rec_Add(const char* addr);
+static void Addr_Parse(const char* list, void (*add)(const char*));
 
 static void Settings_Load(void) {
     char path[1024], version[32] = "", by[32] = "", found[32], word[16], number[32], favs[FAV_MAX * 48];
@@ -210,7 +212,11 @@ static void Settings_Load(void) {
     Cfg_Word(text, "hide_full", word, sizeof(word));
     srvNoFull = !SDL_strcmp(word, "1");
     Cfg_Word(text, "favorites", favs, sizeof(favs));
-    Fav_Parse(favs);
+    favCount = 0;
+    Addr_Parse(favs, Fav_Add);
+    Cfg_Word(text, "recent_servers", favs, sizeof(favs));
+    recCount = 0;
+    Addr_Parse(favs, Rec_Add);
     Cfg_Word(text, "favorites_steam", word, sizeof(word));
     favSteamDone = !SDL_strcmp(word, "1");
     Cfg_Word(text, "tray_game", word, sizeof(word));
@@ -242,9 +248,21 @@ static void Settings_Load(void) {
     }
 }
 
-static void Settings_Write(const char* root) {
-    char path[1200], text[768 + FAV_MAX * 48];
+static void Addr_Write(char* text, size_t size, const char* key, char (*list)[48], int count) {
     int i;
+
+    if (!count) {
+        return;
+    }
+    SDL_snprintf(text + strlen(text), size - strlen(text), "%s = \"", key);
+    for (i = 0; i < count; i++) {
+        SDL_strlcat(text, list[i], size);
+        SDL_strlcat(text, i + 1 < count ? "," : "\"\n", size);
+    }
+}
+
+static void Settings_Write(const char* root) {
+    char path[1200], text[800 + (FAV_MAX + REC_MAX) * 48];
 
     SDL_snprintf(text, sizeof(text), "version = \"%s\"\nby = \"" PRODUCT_VERSION "\"\nchannel = \"%s\"\n", installedVersion,
                  betaChannel ? "beta" : "stable");
@@ -292,13 +310,8 @@ static void Settings_Write(const char* root) {
     if (crashSeen > 0) {
         SDL_snprintf(text + strlen(text), sizeof(text) - strlen(text), "crash_seen = %" SDL_PRIs64 "\n", crashSeen);
     }
-    if (favCount) {
-        SDL_strlcat(text, "favorites = \"", sizeof(text));
-        for (i = 0; i < favCount; i++) {
-            SDL_strlcat(text, favAddr[i], sizeof(text));
-            SDL_strlcat(text, i + 1 < favCount ? "," : "\"\n", sizeof(text));
-        }
-    }
+    Addr_Write(text, sizeof(text), "favorites", favAddr, favCount);
+    Addr_Write(text, sizeof(text), "recent_servers", recAddr, recCount);
     SDL_snprintf(path, sizeof(path), "%s" SETTINGS_FILE, root);
     SDL_SaveFile(path, text, strlen(text));
 }

@@ -405,6 +405,7 @@
   "TXT_COL_PING": "Ping",
   "TXT_SRV_NO_MATCH": "Ningún servidor coincide con los filtros.",
   "TXT_SRV_FAVS": "Favoritos",
+  "TXT_SRV_RECENT": "Recientes",
   "TXT_SRV_HIDDEN": "Servidores ocultos: %d",
   "TXT_SRV_OUTDATED": "Tu versión de Quake Zero (%s) es anterior a la requerida por los servidores de Quake Club (%s). Actualiza el juego para poder conectarte.",
   "TXT_SRV_ARENA_FULL": "Arena llena",

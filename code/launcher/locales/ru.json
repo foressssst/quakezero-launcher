@@ -405,6 +405,7 @@
   "TXT_COL_PING": "Пинг",
   "TXT_SRV_NO_MATCH": "Нет серверов, подходящих под фильтры.",
   "TXT_SRV_FAVS": "Избранное",
+  "TXT_SRV_RECENT": "Недавние",
   "TXT_SRV_HIDDEN": "Скрытые серверы: %d",
   "TXT_SRV_OUTDATED": "Ваша версия Quake Zero (%s) старше той, что требуют серверы Quake Club (%s). Обновите игру, чтобы подключиться.",
   "TXT_SRV_ARENA_FULL": "Арена заполнена",

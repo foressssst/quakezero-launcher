@@ -406,6 +406,10 @@ static void Match_Poll(void) {
     if (SDL_strcmp(text, myMatch)) {
         SDL_strlcpy(myMatch, text, sizeof(myMatch));
         frInvitedCount = 0;
+        if (text[0]) {
+            Rec_Add(text);
+            Settings_Save();
+        }
     }
 }
 

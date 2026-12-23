@@ -240,7 +240,7 @@
 #define DEMO_ROW 56.0f
 #define SRV_ROW 56.0f
 #define SRV_MODES 7
-#define SRV_TABS (SRV_MODES + 3)
+#define SRV_TABS (SRV_MODES + 4)
 #define DEMO_DAY 40.0f
 #define HUB_ROWS 128
 #define HUB_TEXT 0x40000
@@ -809,9 +809,13 @@ static bool cmdFailed;
 static char cmdText[64];
 static bool srvNoEmpty, srvNoFull, favSteamDone;
 #define FAV_MAX 64
+#define REC_MAX 16
 #define SRV_FAV_TAB (SRV_MODES + 2)
+#define SRV_REC_TAB (SRV_MODES + 3)
 static char favAddr[FAV_MAX][48];
 static int favCount;
+static char recAddr[REC_MAX][48];
+static int recCount;
 static int srvPing;
 enum { SORT_SERVERS, SORT_LOCAL, SORT_CLANS, SORT_ROSTER, SORT_SUMMARY, SORT_WEAPONS, SORT_FLAGS, SORT_LISTS };
 typedef struct {

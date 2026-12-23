@@ -405,6 +405,7 @@
   "TXT_COL_PING": "Ping",
   "TXT_SRV_NO_MATCH": "フィルターに一致するサーバーはありません。",
   "TXT_SRV_FAVS": "お気に入り",
+  "TXT_SRV_RECENT": "最近",
   "TXT_SRV_HIDDEN": "非表示のサーバー: %d",
   "TXT_SRV_OUTDATED": "お使いの Quake Zero のバージョン（%s）は、Quake Club のサーバーが求めるバージョン（%s）より古いです。接続するにはゲームを更新してください。",
   "TXT_SRV_ARENA_FULL": "アリーナ満員",

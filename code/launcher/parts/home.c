@@ -726,6 +726,7 @@ static const char* Front_Short(const char* name) {
 }
 
 static int Fav_Find(const char* addr);
+static int Rec_Find(const char* addr);
 static bool Srv_Pass(const listed_t* l);
 
 static bool Side_Taken(int index, bool map) {
@@ -744,9 +745,9 @@ static bool Side_Closed(const listed_t* l) {
 }
 
 static int Side_Rank(int index) {
-    int k = srvList[index].club ? Srv_Club(srvList[index].s.addr) : -1;
+    int k = srvList[index].club ? Srv_Club(srvList[index].s.addr) : -1, rec = Rec_Find(srvList[index].s.addr);
 
-    return k >= 0 ? k : SRV_MAX + index;
+    return rec >= 0 ? -1 - rec : k >= 0 ? k : SRV_MAX + index;
 }
 
 static bool Side_Fits(int index, int pass) {

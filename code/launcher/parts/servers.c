@@ -674,18 +674,41 @@ static void Fav_Add(const char* addr) {
     }
 }
 
-static void Fav_Parse(const char* list) {
+static int Rec_Find(const char* addr) {
+    int i;
+
+    for (i = recCount - 1; i >= 0 && SDL_strcmp(recAddr[i], addr); i--) {
+    }
+    return i;
+}
+
+static void Rec_Add(const char* addr) {
+    int k = Rec_Find(addr);
+
+    if (!Ping_Key(addr) || (k >= 0 && k == recCount - 1)) {
+        return;
+    }
+    if (k < 0 && recCount == REC_MAX) {
+        k = 0;
+    }
+    if (k >= 0) {
+        SDL_memmove(recAddr[k], recAddr[k + 1], (size_t)(recCount - k - 1) * sizeof(recAddr[0]));
+        recCount--;
+    }
+    SDL_strlcpy(recAddr[recCount++], addr, sizeof(recAddr[0]));
+}
+
+static void Addr_Parse(const char* list, void (*add)(const char*)) {
     char one[48];
     size_t n;
 
-    favCount = 0;
     while (list && *list) {
         for (n = 0; list[n] && list[n] != ',' && list[n] != ' '; n++) {
         }
         if (n && n < sizeof(one)) {
             SDL_memcpy(one, list, n);
             one[n] = '\0';
-            Fav_Add(one);
+            add(one);
         }
         list += n;
         while (*list == ',' || *list == ' ') {
@@ -832,7 +855,11 @@ static void Draw_Star(float cx, float cy, float r, Uint32 rgba) {
 static bool Srv_Base(const listed_t* l) {
     const server_t* s = &l->s;
 
-    if (hubSrvTab == SRV_FAV_TAB ? Fav_Find(s->addr) < 0 : hubSrvTab && (hubSrvTab == 1 ? !l->club : SDL_strcasecmp(s->mode, srvModes[hubSrvTab - 2]))) {
+    if (hubSrvTab == SRV_FAV_TAB || hubSrvTab == SRV_REC_TAB) {
+        if ((hubSrvTab == SRV_FAV_TAB ? Fav_Find(s->addr) : Rec_Find(s->addr)) < 0) {
+            return false;
+        }
+    } else if (hubSrvTab && (hubSrvTab == 1 ? !l->club : SDL_strcasecmp(s->mode, srvModes[hubSrvTab - 2]))) {
         return false;
     }
     return !srvText[0] || SDL_strcasestr(s->name, srvText) || SDL_strcasestr(s->map, srvText) || SDL_strcasestr(Map_Title(s->map), srvText) ||
@@ -950,7 +977,7 @@ static bool Srv_NeedVersion(char* out, size_t size) {
 }
 
 static float Hub_ServersView(float y) {
-    static const char* tabs[SRV_MODES + 3];
+    static const char* tabs[SRV_TABS];
     char line[96], need[24], outdated[256];
     float x = HUB_IN, w = HUB_CW, bw = Caps_Width(FONT_BOXBTN, T(TXT_JOIN), TRACK_BUTTON) + 32.0f;
     float name = x + 10.0f + 64.0f + 14.0f, end = x + w - 38.0f, ping = end - 84.0f - 24.0f - 70.0f, bx = ping - 16.0f - bw;
@@ -968,8 +995,9 @@ static float Hub_ServersView(float y) {
         tabs[i + 2] = srvModes[i];
     }
     tabs[SRV_FAV_TAB] = T(TXT_SRV_FAVS);
+    tabs[SRV_REC_TAB] = T(TXT_SRV_RECENT);
     Fav_Steam();
-    Hub_Chips(BTN_HUB_MODE_0, SRV_MODES + 2 + club, club ? tabs : tabs + 1, club || !hubSrvTab ? hubSrvTab : hubSrvTab - 1, HUB_IN, y + 10.0f);
+    Hub_Chips(BTN_HUB_MODE_0, SRV_MODES + 3 + club, club ? tabs : tabs + 1, club || !hubSrvTab ? hubSrvTab : hubSrvTab - 1, HUB_IN, y + 10.0f);
     y = Srv_Filters(y + 20.0f + 24.0f);
     World_Want(60000);
     Srv_Build();

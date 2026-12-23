@@ -405,6 +405,7 @@
   "TXT_COL_PING": "延迟",
   "TXT_SRV_NO_MATCH": "没有符合筛选条件的服务器。",
   "TXT_SRV_FAVS": "收藏",
+  "TXT_SRV_RECENT": "最近",
   "TXT_SRV_HIDDEN": "已隐藏的服务器：%d",
   "TXT_SRV_OUTDATED": "你的 Quake Zero 版本（%s）低于 Quake Club 服务器要求的版本（%s）。请更新游戏后再连接。",
   "TXT_SRV_ARENA_FULL": "竞技场已满",

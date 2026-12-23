@@ -352,7 +352,7 @@ static bool Hub_Press(int index) {
             hubGoal[HUB_CLANS] = 0.0f;
         } else if (v == HUB_CLAN && i < 5) {
             hubClanMode = i;
-        } else if (v == HUB_SERVERS && i <= SRV_MODES + 1 + (int)Club_On()) {
+        } else if (v == HUB_SERVERS && i <= SRV_MODES + 2 + (int)Club_On()) {
             hubSrvTab = Club_On() || !i ? i : i + 1;
             hubGoal[HUB_SERVERS] = 0.0f;
         } else if (v == HUB_COMMANDS && i < CMD_GROUPS) {
