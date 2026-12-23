@@ -890,10 +890,10 @@ static float Draw_Notices(float x, float y, float width, bool draw) {
     if (crashAt && !Game_Open()) {
         y += Notice_Pill(BTN_CRASH, x, y, T(TXT_CRASH_NOTICE), T(TXT_CRASH_REPORT), draw);
     } else if (fresh && Game_Open()) {
-        SDL_snprintf(line, sizeof(line), T(beta ? TXT_UPDATE_ON_CLOSE_BETA : TXT_UPDATE_ON_CLOSE), latestVersion);
+        SDL_snprintf(line, sizeof(line), T(beta ? TXT_UPDATE_ON_CLOSE_BETA : TXT_UPDATE_ON_CLOSE), Version_Shown(latestVersion));
         y += Notice_Para(x, y, width, COL_DOT, COL_W85, line, draw);
     } else if (fresh) {
-        SDL_snprintf(line, sizeof(line), T(beta ? TXT_PATCH_OUT_BETA : TXT_PATCH_OUT), latestVersion);
+        SDL_snprintf(line, sizeof(line), T(beta ? TXT_PATCH_OUT_BETA : TXT_PATCH_OUT), Version_Shown(latestVersion));
         y += Notice_Pill(BTN_UPDATE, x, y, line, NULL, draw);
     }
     return y - top;

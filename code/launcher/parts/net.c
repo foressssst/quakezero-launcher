@@ -29,6 +29,10 @@ static int Version_Compare(const char* a, const char* b) {
     return 0;
 }
 
+static const char* Version_Shown(const char* version) {
+    return SDL_strcmp(version, "4.0.1") ? version : "4.0.0 Hotfix";
+}
+
 static const char* Json_Value(const char* text, const char* key) {
     const char* p = strstr(text, key);
 

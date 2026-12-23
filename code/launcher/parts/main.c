@@ -695,7 +695,7 @@ int main(int argc, char** argv) {
 
             SDL_strlcpy(toldVersion, latestVersion, sizeof(toldVersion));
             SDL_snprintf(told, sizeof(told), T(SDL_strstr(latestVersion, "-preview-") ? TXT_NEW_VERSION_BETA : TXT_NEW_VERSION),
-                         latestVersion);
+                         Version_Shown(latestVersion));
             Toast(told);
         }
         lastState = SDL_GetAtomicInt(&checkState);

@@ -13,7 +13,7 @@ static void Hub_Head(int v, float shown) {
     char news[96];
 
     if (v == HUB_NEWS) {
-        SDL_snprintf(news, sizeof(news), T(TXT_WHATS_NEW), latestVersion);
+        SDL_snprintf(news, sizeof(news), T(TXT_WHATS_NEW), Version_Shown(latestVersion));
         title = news;
     }
     slideFade = base * shown;

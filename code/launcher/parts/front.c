@@ -248,7 +248,7 @@ static void Front_News(float x, float y, float width, int lines) {
     if (!text) {
         return;
     }
-    SDL_snprintf(head, sizeof(head), T(TXT_WHATS_NEW), latestVersion);
+    SDL_snprintf(head, sizeof(head), T(TXT_WHATS_NEW), Version_Shown(latestVersion));
     Draw_CapsFit(FONT_BOXBTN, x, y + 9.0f, COL_WHITE, head, TRACK_CAPS, width);
     y += 28.0f;
     if (lines) {
