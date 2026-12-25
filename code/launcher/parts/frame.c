@@ -215,6 +215,10 @@ static void Draw_Frame(void) {
         Buttons_Hide(0, BTN_REPORT_TEXT - 1);
     }
     Draw_Report();
+    if (betaOpen || betaHeat > 0.0f) {
+        Buttons_Hide(0, BTN_BETA_FIELD - 1);
+    }
+    Draw_Beta();
     Draw_Toasts();
     if (veil > 0.0f) {
         Draw_Rect(0.0f, 0.0f, UI_W, UI_H, Col_Alpha(COL_BLACK, veil));
@@ -339,6 +343,7 @@ static bool Heat_Update(float dt, bool notes) {
     }
     moving |= Ease(&boxHeat, boxOpen ? 1.0f : 0.0f, dt * 6.0f);
     moving |= Ease(&reportHeat, reportOpen ? 1.0f : 0.0f, dt * 6.0f);
+    moving |= Ease(&betaHeat, betaOpen ? 1.0f : 0.0f, dt * 6.0f);
     moving |= Pull_Decay(&boxPull, dt);
     d = boxGoal + boxPull - boxView;
     if (SDL_fabsf(d) < 0.5f) {
@@ -461,10 +466,7 @@ static void Option_Pick(int i) {
             optsOpen = true;
             break;
         case 10:
-            if (!Beta_Join()) {
-                Toast(T(TXT_CLOSED_BETA_HOW));
-            }
-            optsOpen = true;
+            optsOpen = Beta_Toggle();
             break;
         case 11:
             Demos_Set(!demosOn);
@@ -542,6 +544,10 @@ static bool Button_Press(int index) {
     bool wasOpts = optsOpen, wasLang = langOpen, wasMore = moreOpen, wasFind = findOpen;
 
     Menus_Close();
+    if (index >= BTN_BETA_FIELD && index <= BTN_BETA_CANCEL) {
+        Beta_Press(index);
+        return false;
+    }
     if (index >= BTN_REPORT_TEXT && index <= BTN_REPORT_CANCEL) {
         Report_Press(index);
         return false;
@@ -781,6 +787,10 @@ static bool Button_Press(int index) {
 }
 
 static bool Key_Press(SDL_Keycode key) {
+    if (betaOpen) {
+        Beta_Key(key);
+        return false;
+    }
     if (reportOpen) {
         Report_Key(key);
         return false;

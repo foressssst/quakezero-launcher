@@ -558,6 +558,10 @@ enum {
     BTN_REPORT_PREVIEW = BTN_REPORT_CHK_0 + REPORT_CHECKS,
     BTN_REPORT_SEND,
     BTN_REPORT_CANCEL,
+    BTN_BETA_FIELD,
+    BTN_BETA_PASTE,
+    BTN_BETA_GO,
+    BTN_BETA_CANCEL,
     BTN_COUNT
 };
 enum { STEP_NONE, STEP_FILES, STEP_SETTINGS, STEP_DEMOS, STEP_PREFS };
@@ -835,6 +839,8 @@ static const sortBy_t sortStart[SORT_LISTS] = {{0, false}, {1, false}, {0, false
 static sortBy_t sortBy[SORT_LISTS] = {{0, false}, {1, false}, {0, false}, {0, false}, {0, false}, {-1, false}, {-1, false}};
 static Sint64 crashSeen, crashAt;
 static bool reportOpen;
+static bool betaOpen;
+static float betaHeat;
 static Uint64 setupArmed;
 static void Crash_Clear(void);
 static const int srvPings[] = {0, 25, 50, 75, 100, 150, 200};
@@ -961,9 +967,8 @@ static char installedShown[32];
 static char betaCode[24];
 static char checkCode[24];
 static char betaDir[64];
-static bool betaFound;
 static bool betaOver;
-static bool betaAsked;
+static bool betaOff;
 static bool updateAvailable;
 static char latestNotes[NOTES_MAX];
 static char langNotes[LANG_COUNT][NOTES_MAX];
@@ -1088,5 +1093,6 @@ static unsigned Rd32(const unsigned char* p) {
 #include "parts/friends.c"
 #include "parts/search.c"
 #include "parts/report.c"
+#include "parts/beta.c"
 #include "parts/frame.c"
 #include "parts/main.c"

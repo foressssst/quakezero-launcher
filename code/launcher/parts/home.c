@@ -1335,7 +1335,7 @@ static void Draw_More(void) {
 }
 
 static bool Option_On(int i) {
-    const bool on[] = {betaChannel, autoUpdateOn, startupOn, trayOnGame, betaCode[0] != '\0', demosOn, qlNameOn};
+    const bool on[] = {betaChannel, autoUpdateOn, startupOn, trayOnGame, betaCode[0] && !betaOff, demosOn, qlNameOn};
 
     return i >= OPTS_TOGGLES && on[i - OPTS_TOGGLES];
 }

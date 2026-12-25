@@ -1,14 +1,6 @@
 static void Check_Settle(void) {
     bool done = SDL_GetAtomicInt(&checkState) == CHECK_DONE;
 
-    if (betaAsked && !SDL_strcmp(checkCode, betaCode)) {
-        betaAsked = false;
-        if (!done || !betaFound) {
-            betaCode[0] = '\0';
-        }
-        Settings_Save();
-        Toast(T(!done ? TXT_CHECK_FAILED : betaFound ? TXT_CLOSED_BETA_ON : TXT_CLOSED_BETA_BAD));
-    }
     if (done && latestShown[0] && !SDL_strcmp(installedVersion, latestVersion) && SDL_strcmp(installedShown, latestShown)) {
         SDL_strlcpy(installedShown, latestShown, sizeof(installedShown));
         Settings_Save();
@@ -336,6 +328,14 @@ int main(int argc, char** argv) {
                      : !SDL_strcmp(option, "novedades")                                  ? HUB_NEWS
                                                                                          : HUB_PROFILE;
     }
+    option = SDL_getenv("LAUNCHER_BETA");
+    if (option && option[0]) {
+        Beta_Open();
+        Beta_Type(option);
+        if (SDL_getenv("LAUNCHER_CANJE") || SDL_getenv("LAUNCHER_ENVIAR")) {
+            Beta_Send();
+        }
+    }
     option = SDL_getenv("LAUNCHER_REPORTE");
     if (option && option[0]) {
         const char* sample = SDL_getenv("LAUNCHER_REPORTE_TEXTO");
@@ -619,7 +619,7 @@ int main(int argc, char** argv) {
 
     SDL_SetAtomicInt(&checkState, install.active ? CHECK_FAILED : CHECK_RUNNING);
     checkAt = SDL_GetTicks();
-    SDL_strlcpy(checkCode, betaCode, sizeof(checkCode));
+    SDL_strlcpy(checkCode, betaOff ? "" : betaCode, sizeof(checkCode));
     SDL_SetAtomicInt(&checkAlive, 1);
     checkThread = install.active ? NULL : SDL_CreateThread(Check_Thread, "check", NULL);
     if (!checkThread) {
@@ -707,7 +707,9 @@ int main(int argc, char** argv) {
                     }
                     break;
                 case SDL_EVENT_TEXT_INPUT:
-                    if (reportOpen && event.text.text) {
+                    if (betaOpen && event.text.text) {
+                        Beta_Type(event.text.text);
+                    } else if (reportOpen && event.text.text) {
                         Report_Type(event.text.text);
                     } else if (findTyping && event.text.text) {
                         Find_Type(event.text.text);
@@ -761,6 +763,7 @@ int main(int argc, char** argv) {
         }
         Pick_Poll();
         Report_Poll();
+        Beta_Poll();
         Open_Poll();
         if (Job_Poll() || (Launch_Poll() && !Game_Stay())) {
             running = false;
@@ -866,6 +869,7 @@ int main(int argc, char** argv) {
             }
             boxHeat = boxOpen ? 1.0f : 0.0f;
             reportHeat = reportOpen ? 1.0f : 0.0f;
+            betaHeat = betaOpen ? 1.0f : 0.0f;
             boxView = boxGoal;
             frListView = frListGoal;
 #ifdef LAUNCHER_SHOT
@@ -922,6 +926,7 @@ int main(int argc, char** argv) {
         }
     }
 
+    Beta_Finish();
     SDL_SetAtomicInt(&jobStop, 1);
     if (jobThread) {
         SDL_WaitThread(jobThread, NULL);

@@ -1281,7 +1281,7 @@ static int SDLCALL Check_Thread(void* unused) {
     Json_Text(Json_Value(httpText, "\"body\""), latestNotes, sizeof(latestNotes));
     Package_Find(httpText, &packLatest);
     betaDir[0] = '\0';
-    betaFound = Beta_Fetch(&beta);
+    Beta_Fetch(&beta);
     if (beta.url[0] && Version_Compare(beta.version, latestVersion) > 0) {
         packLatest = beta;
         SDL_strlcpy(betaDir, beta.dir, sizeof(betaDir));

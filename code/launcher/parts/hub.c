@@ -607,7 +607,7 @@ static bool Find_Key(SDL_Keycode key) {
 
 static void Find_Poll(void) {
     bool view = hubOpen && (Hub_View() == HUB_SERVERS || Hub_View() == HUB_COMMANDS) && !Menus_Open();
-    bool want = (findOpen || view) && !boxOpen && !reportOpen;
+    bool want = (findOpen || view) && !boxOpen && !reportOpen && !betaOpen;
 
     if (want != findTyping) {
         findTyping = want;

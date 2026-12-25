@@ -192,6 +192,8 @@ static void Settings_Load(void) {
     }
     Cfg_Word(text, "beta", number, sizeof(number));
     Beta_Code(number, betaCode, sizeof(betaCode));
+    Cfg_Word(text, "beta_off", number, sizeof(number));
+    betaOff = betaCode[0] && number[0] == '1';
     Cfg_Word(text, "setup", word, sizeof(word));
     setupSaved = !SDL_strcmp(word, "1")   ? STEP_FILES
                  : !SDL_strcmp(word, "2") ? STEP_SETTINGS
@@ -274,8 +276,8 @@ static void Settings_Write(const char* root) {
     if (installedShown[0]) {
         SDL_snprintf(text + strlen(text), sizeof(text) - strlen(text), "shown = \"%s\"\n", installedShown);
     }
-    if (betaCode[0] && !betaAsked) {
-        SDL_snprintf(text + strlen(text), sizeof(text) - strlen(text), "beta = \"%s\"\n", betaCode);
+    if (betaCode[0]) {
+        SDL_snprintf(text + strlen(text), sizeof(text) - strlen(text), "beta = \"%s\"\n%s", betaCode, betaOff ? "beta_off = 1\n" : "");
     }
     if (setupSaved != STEP_NONE) {
         SDL_snprintf(text + strlen(text), sizeof(text) - strlen(text), "setup = %d\n", setupSaved);
@@ -2391,7 +2393,7 @@ static bool Check_Again(void) {
     Notes_Publish();
     autoTried = false;
     updateAvailable = false;
-    SDL_strlcpy(checkCode, betaCode, sizeof(checkCode));
+    SDL_strlcpy(checkCode, betaOff ? "" : betaCode, sizeof(checkCode));
     checkAt = SDL_GetTicks();
     SDL_SetAtomicInt(&checkState, CHECK_RUNNING);
     SDL_SetAtomicInt(&checkAlive, 1);
@@ -2418,22 +2420,6 @@ static void Beta_Set(bool on) {
     betaChannel = on;
     Settings_Save();
     checkPending = !Check_Again();
-}
-
-static bool Beta_Join(void) {
-    char* clip = betaCode[0] ? NULL : SDL_GetClipboardText();
-    bool ok = betaCode[0] || (clip && Beta_Code(clip, betaCode, sizeof(betaCode)));
-
-    if (!clip) {
-        betaCode[0] = '\0';
-    }
-    SDL_free(clip);
-    if (ok) {
-        betaAsked = betaCode[0] != '\0';
-        Settings_Save();
-        checkPending = !Check_Again();
-    }
-    return ok;
 }
 
 static void Path_Reveal(const char* path) {
