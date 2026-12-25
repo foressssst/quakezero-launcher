@@ -158,6 +158,40 @@ static void Shot_Download(void) {
     }
 }
 
+static void Shot_Install(void) {
+    static const char* const steps[] = {"descarga", "red", "ocupado", "hallado", "perdido", "malo", "ajustes", "copia", "vacio", "demos", "compartir", "opciones"};
+    static const int to[] = {STEP_NONE, STEP_NONE, STEP_NONE, STEP_FILES, STEP_FILES, STEP_FILES, STEP_SETTINGS, STEP_SETTINGS, STEP_SETTINGS, STEP_DEMOS, STEP_DEMOS, STEP_PREFS};
+    const char* option = SDL_getenv("LAUNCHER_PASO");
+    int i;
+
+    for (i = 0; option && i < (int)SDL_arraysize(steps); i++) {
+        if (SDL_strcmp(option, steps[i])) {
+            continue;
+        }
+        install.active = to[i] == STEP_NONE;
+        install.fail = i == 1 ? FAIL_NET : i == 2 ? FAIL_BUSY : FAIL_NONE;
+        setup.step = stepFrom = to[i];
+        setup.found = i == 3;
+        setup.wrongFile = i == 5;
+        setup.canLink = true;
+        setup.share = i == 10;
+        setup.want[KIND_CONFIG] = setup.want[KIND_HUD] = true;
+        setup.count[KIND_CONFIG] = i == 8 ? 0 : 2;
+        setup.count[KIND_HUD] = i == 8 ? 0 : 3;
+        setup.count[KIND_DEMOS] = 128;
+        setup.bytes[KIND_DEMOS] = 734003200;
+        SDL_strlcpy(setup.user, "76561190000000000", sizeof(setup.user));
+        SDL_strlcpy(setup.pak, PAK_EXAMPLE "/pak00.pk3", sizeof(setup.pak));
+        if (i == 0 || i == 7) {
+            jobKind = i ? JOB_SETTINGS : JOB_INSTALL;
+            SDL_SetAtomicInt(&jobTotal, 100);
+            SDL_SetAtomicInt(&jobKb, 42);
+            SDL_SetAtomicInt(&jobPhase, PHASE_DOWNLOAD);
+            SDL_SetAtomicInt(&jobRun, RUN_BUSY);
+        }
+    }
+}
+
 static void Shot_Clicks(void) {
     const char* list = SDL_getenv("LAUNCHER_CLIC");
     float x = 0.0f, y = 0.0f;
@@ -814,6 +848,7 @@ int main(int argc, char** argv) {
             }
 #ifdef LAUNCHER_SHOT
             Shot_Download();
+            Shot_Install();
             Shot_Clicks();
             option = SDL_getenv("LAUNCHER_SLIDE");
             if (option && option[0]) {

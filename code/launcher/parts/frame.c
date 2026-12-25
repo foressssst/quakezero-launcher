@@ -181,7 +181,7 @@ static void Draw_Frame(void) {
     Buttons_Hide(BTN_SERVERS, BTN_NEWS);
     if (hubHeat <= 0.4f || !hubFonts) {
         if (install.active || setup.step != STEP_NONE) {
-            Draw_Panel();
+            Draw_Rect(0.0f, 0.0f, UI_W, UI_H, Col_Alpha(0x000000FF, 0.68f));
             if (install.active) {
                 Draw_Install();
             } else {

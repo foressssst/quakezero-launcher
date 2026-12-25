@@ -958,7 +958,7 @@ static void Friends_Draw(void) {
     Button_Set(BTN_FR_PANEL, FR_X, FR_Y, FR_W, FR_H, true);
     Draw_Round(px, py, FR_W, FR_H, PANEL_R, Col_Alpha(COL_P1, 0.93f));
     Draw_RoundLine(px, py, FR_W, FR_H, PANEL_R, COL_RING);
-    Draw_Snow(2, px, py, FR_W, 4.1f);
+    Draw_Snow(1, px, py, FR_W, 4.1f);
     Friends_Head(px, py);
     Friends_List(px, py);
     Friends_CardDraw();

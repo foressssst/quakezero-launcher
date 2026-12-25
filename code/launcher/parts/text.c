@@ -593,6 +593,7 @@ static float Draw_Wrapped(int fontIndex, float x, float y, float width, float li
     while (*text) {
         const char* p = text;
         const char* fit = NULL;
+        const char* end;
 
         while (*p) {
             const char* word = Wrap_Unit(p);
@@ -617,7 +618,9 @@ static float Draw_Wrapped(int fontIndex, float x, float y, float width, float li
             return y + lineH;
         }
         wrapMost -= wrapMost > 0;
-        Draw_Text(fontIndex, x, y + (lineH - Font_Height(fontIndex)) * 0.5f, rgba, text, (int)(fit - text));
+        for (end = fit; end > text && end[-1] == ' '; end--) {
+        }
+        Draw_Text(fontIndex, wrapCenter ? x + (width - Text_Width(fontIndex, text, (int)(end - text))) * 0.5f : x, y + (lineH - Font_Height(fontIndex)) * 0.5f, rgba, text, (int)(end - text));
         y += lineH;
         text = fit;
         while (*text == ' ') {

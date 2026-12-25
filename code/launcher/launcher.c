@@ -103,7 +103,6 @@
 #define COL_LEFT ((UI_W - COL_WIDE) * 0.5f)
 #define COL_W COL_WIDE
 #define COL_X COL_LEFT
-#define IN_X (COL_X + 24.0f)
 #define LOGO_X COL_LEFT
 #define TOP_MID 31.0f
 #define BAR_H 62.0f
@@ -116,14 +115,9 @@
 #define PANEL_HIGH 80.0f
 #define PANEL_Y panelTop
 #define HEAD_H 48.0f
-#define BODY_TOP (PANEL_Y + HEAD_H)
-#define SIDE_W 288.0f
-#define SIDE_X (COL_X + COL_W - 24.0f - SIDE_W)
-#define TEXT_W (SIDE_X - 40.0f - IN_X)
 #define PANEL_END UI_H
 
 #define PLAY_H 52.0f
-#define PLAY_Y (PANEL_END - 24.0f - PLAY_H)
 #define BUTTON_R 14.0f
 #define PILL 999.0f
 #define PANEL_R 20.0f
@@ -153,16 +147,16 @@
 #define CMD_SIDE 236.0f
 #define CMD_CAT 40.0f
 #define CMD_LINE 22.0f
-#define AUTO_ROOM 404.0f
-#define AUTO_TIP_W 404.0f
-#define SWITCH_W 30.0f
-#define SWITCH_H 18.0f
 #define FIND_H 44.0f
 #define CHIP_H 30.0f
 #define SEG_H 40.0f
 #define GAME_ROW 54.0f
 #define OPTS_TOGGLES 6
 #define OPTS_COL 312.0f
+#define AUTO_ROOM 404.0f
+#define AUTO_TIP_W 404.0f
+#define SWITCH_W 30.0f
+#define SWITCH_H 18.0f
 #define OPTS_HEAD 36.0f
 #define OPTS_LINES 7
 #define OPTS_W (OPTS_COL * 2.0f + MENU_PAD * 5.0f)
@@ -346,12 +340,21 @@
 #define VULKAN_NAME "quakezero-vulkan." GAME_ARCH GAME_EXT
 #define VULKAN_LEGACY "ioquakelive-vulkan." GAME_ARCH GAME_EXT
 #define BIN_DIR "bin/"
-#define GUIDE_LINE 18.0f
-#define GUIDE_GAP 12.0f
-#define GUIDE_STEPS 4
-#define MARK_HEAD 24.0f
+#define SET_TEXT 640.0f
+#define SET_W 560.0f
+#define SET_X ((UI_W - SET_W) * 0.5f)
+#define SET_ROW 40.0f
+#define SET_ROW_TALL 54.0f
+#define SET_MID 236.0f
+#define SET_HIGH 156.0f
+#define SET_PLAY_W 300.0f
+#define SET_PLAY_Y 540.0f
+#define SET_SECOND_H 36.0f
+#define SET_STAGES 4
+#define SET_STAGE_W 46.0f
+#define SET_STAGE_GAP 4.0f
+#define SET_STAGE_Y 676.0f
 #define FIELD_H 44.0f
-#define PAK_BOX_H 168.0f
 #ifdef _WIN32
 #define PAK_EXAMPLE "C:/Program Files (x86)/Steam/steamapps/common/Quake Live/baseq3"
 #elif defined(__APPLE__)
@@ -472,10 +475,10 @@ enum { FRA_JOIN, FRA_SEE, FRA_INVITE, FRA_CLUB, FRA_STEAM, FRA_CHAT, FRA_COUNT }
 enum {
     BTN_PLAY,
     BTN_UPDATE,
+    BTN_AUTO,
     BTN_CRASH,
     BTN_SERVERS,
     BTN_FRONT_JOIN,
-    BTN_AUTO,
     BTN_FRONT_INFO,
     BTN_NEWS,
     BTN_REND_0,
@@ -782,7 +785,6 @@ static int stepDir, stepFrom;
 static float setupBodyEnd;
 static Uint64 stepStart;
 static float panelTop = PANEL_LOW;
-static bool slideClip;
 static bool qlNameOn;
 static bool optsOpen, betaChannel, startMinimized, startupOn, autoTried, prefStartup, prefBeta, prefShortcut, prefDemos, demosOn, checkPending, trayOnGame;
 static bool autoUpdateOn = true;
@@ -972,6 +974,7 @@ static SDL_AtomicInt notesReady, checkAlive, checkStop;
 static setup_t setup;
 static int setupSaved;
 static int wrapMost;
+static bool wrapCenter;
 static image_t backNow, backOld;
 static char backMap[32], backLast[32], backJob[32], frontAddr[48];
 static float backHeat;

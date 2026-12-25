@@ -489,6 +489,17 @@ static bool Shortcut_Make(const char* exe, const char* dir, const char* desktop)
     return ok;
 }
 
+#ifdef LAUNCHER_SHOT
+static bool Autostart_Path(char* out, size_t size) {
+    const char* option = SDL_getenv("LAUNCHER_PROGRAMAS");
+
+    if (!option || !option[0]) {
+        return false;
+    }
+    SDL_snprintf(out, size, "%s\\inicio.lnk", option);
+    return true;
+}
+#else
 static bool Autostart_Path(char* out, size_t size) {
     wchar_t wide[MAX_PATH];
     char dir[1024];
@@ -500,6 +511,7 @@ static bool Autostart_Path(char* out, size_t size) {
     SDL_snprintf(out, size, "%s\\" LINK_NAME, dir);
     return true;
 }
+#endif
 
 static bool Autostart_Make(const char* path) {
     return Link_Save(selfPath, basePath, path, L"--startup", SW_SHOWMINNOACTIVE);

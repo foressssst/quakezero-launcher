@@ -64,7 +64,7 @@ static void Cap_Point(SDL_Vertex* v, float x, float y, Uint32 rgba, float alpha)
 }
 
 #define SNOW_COUNT 110
-#define SNOW_SURFACES 3
+#define SNOW_SURFACES 2
 
 typedef struct {
     float x, y, z, r, vx, vy, phase, flutter, amp, rest, melt, sx;
@@ -298,12 +298,6 @@ static void Draw_Strip(float x, float y, float w, Uint32 fill) {
     Draw_Hair(x, y + HEAD_H - 1.0f, w, COL_RING);
 }
 
-static void Draw_Panel(void) {
-    Draw_Sheet(COL_X, PANEL_Y, COL_W, PANEL_END - PANEL_Y, COL_P1);
-    Draw_Strip(COL_X, PANEL_Y, COL_W, COL_P2);
-    Draw_Snow(0, COL_X, PANEL_Y, COL_W, 1.3f);
-}
-
 static float Caps_Width(int fontIndex, const char* text, float track) {
     float w;
 
@@ -316,12 +310,6 @@ static float Caps_Width(int fontIndex, const char* text, float track) {
 static void Draw_Caps(int fontIndex, float x, float mid, Uint32 rgba, const char* text, float track) {
     textTrack = track;
     Draw_Text(fontIndex, x, Text_Mid(fontIndex, mid), rgba, Text_Upper(text), -1);
-    textTrack = 0.0f;
-}
-
-static void Draw_Label(float x, float width, Uint32 rgba, const char* text) {
-    textTrack = Caps_Width(FONT_PANEL, text, TRACK_HEAD) > width ? 0.5f : TRACK_HEAD;
-    Draw_Text(FONT_PANEL, x, Text_Mid(FONT_PANEL, PANEL_Y + HEAD_H * 0.5f), rgba, Text_Fit(FONT_PANEL, Text_Upper(text), width), -1);
     textTrack = 0.0f;
 }
 
@@ -378,15 +366,6 @@ static float Draw_Big(int index, float x, float y, float width, const char* text
     }
     Draw_Caps(FONT_PLAY, x + (w - tw + iw) * 0.5f, mid, ready ? COL_INK : COL_W70, text, TRACK_BUTTON);
     return w;
-}
-
-static float Draw_Title(const char* over, const char* title) {
-    Draw_Label(IN_X, TEXT_W, COL_WHITE, title);
-    if (over) {
-        Draw_Text(FONT_BODY, IN_X, Text_Mid(FONT_BODY, BODY_TOP + 34.0f), COL_W70, over, -1);
-        return BODY_TOP + 60.0f;
-    }
-    return BODY_TOP + 26.0f;
 }
 
 static float pillA = 1.0f;
@@ -975,22 +954,6 @@ static void Size_Text(Sint64 bytes, char* out, size_t size) {
     }
 }
 
-static void Draw_Check(int index, float x, float y, float w, bool on, const char* label, const char* detail) {
-    Button_Set(index, x, y, w, 44.0f, true);
-    if (heat[index] > 0.0f) {
-        Draw_Round(x, y, w, 44.0f, ROW_R, Col_Alpha(COL_P3, heat[index]));
-    }
-    if (on) {
-        Draw_Round(x + 12.0f, y + 11.0f, 22.0f, 22.0f, 6.0f, COL_WHITE);
-        Draw_Spin(&iconCheck, x + 15.0f, y + 14.0f, 0.0f, COL_INK);
-    } else {
-        Draw_Round(x + 12.0f, y + 11.0f, 22.0f, 22.0f, 6.0f, COL_P1);
-        Draw_RoundLine(x + 12.0f, y + 11.0f, 22.0f, 22.0f, 6.0f, COL_W40);
-    }
-    Draw_Text(FONT_HEAD, x + 48.0f, Text_Mid(FONT_HEAD, y + 22.0f), COL_WHITE, label, -1);
-    Draw_Text(FONT_TEXT, x + 62.0f + Text_Width(FONT_HEAD, label, -1), Text_Mid(FONT_TEXT, y + 22.0f), COL_W70, detail, -1);
-}
-
 static bool Instance_Take(void) {
     Uint32 hash = 2166136261u;
     const char* p;
@@ -1059,26 +1022,13 @@ static float Step_Ease(void) {
 }
 
 static void Slide_Begin(float x, float fade) {
-    SDL_Rect clip;
-
-    if (stepHeat >= 1.0f || !stepDir) {
-        return;
+    if (stepHeat < 1.0f && stepDir) {
+        slideX = x;
+        slideFade = fade;
     }
-    slideX = x;
-    slideFade = fade;
-    clip.x = (int)(COL_X * uiScale);
-    clip.y = (int)(PANEL_Y * uiScale);
-    clip.w = (int)(COL_W * uiScale);
-    clip.h = (int)((UI_H - PANEL_Y) * uiScale) + 1;
-    SDL_SetRenderClipRect(renderer, &clip);
-    slideClip = true;
 }
 
 static void Slide_End(void) {
-    if (slideClip) {
-        SDL_SetRenderClipRect(renderer, NULL);
-        slideClip = false;
-    }
     slideX = 0.0f;
     slideFade = 1.0f;
 }
@@ -1087,44 +1037,57 @@ static int Step_Index(int step) {
     return step == STEP_NONE ? 0 : step == STEP_FILES ? 1 : step == STEP_PREFS ? 3 : 2;
 }
 
-static void Draw_StepMark(float x, float y, float size, int number, int at) {
-    char num[4];
-    float r = size * 0.5f;
-
-    if (number == at) {
-        Draw_Round(x, y, size, size, r, COL_WHITE);
-    } else {
-        Draw_Round(x, y, size, size, r, COL_P1);
-        Draw_RoundLine(x, y, size, size, r, number < at ? COL_WHITE : COL_W40);
-    }
-    if (number < at) {
-        Draw_Spin(&iconCheck, x + r - CHECK_ICON * 0.5f, y + r - CHECK_ICON * 0.5f, 0.0f, COL_WHITE);
-        return;
-    }
-    SDL_snprintf(num, sizeof(num), "%d", number + 1);
-    Draw_Text(FONT_HEAD, x + (size - Text_Width(FONT_HEAD, num, -1)) * 0.5f, Text_Mid(FONT_HEAD, y + r), number == at ? COL_INK : COL_W85, num, -1);
+static float Set_Para(int fontIndex, float y, float lineH, Uint32 rgba, const char* text) {
+    wrapCenter = true;
+    y = Draw_Para(fontIndex, (UI_W - SET_TEXT) * 0.5f, y, SET_TEXT, lineH, rgba, text);
+    wrapCenter = false;
+    return y;
 }
 
-static void Draw_Guide(float x, float y, float w, int active) {
+static float Set_Title(float mid, const char* title) {
+    float w = SDL_min(Caps_Width(FONT_HERO, title, 0.6f), COL_WIDE);
+
+    Draw_CapsFit(FONT_HERO, (UI_W - w) * 0.5f, mid, COL_WHITE, title, 0.6f, w + 1.0f);
+    return mid + 36.0f;
+}
+
+static float Set_Choice(int index, float y, float h, bool on, const char* label, const char* detail) {
+    float mid = y + h * 0.5f, x = SET_X - 16.0f, w = SET_W + 32.0f;
+
+    Button_Set(index, x, y, w, h, true);
+    if (heat[index] > 0.0f) {
+        Draw_Round(x, y, w, h, ROW_R, Col_Alpha(COL_WHITE, 0.07f * heat[index]));
+    }
+    Draw_Text(FONT_HEAD, SET_X, Text_Mid(FONT_HEAD, detail ? mid - 10.0f : mid), COL_WHITE, label, -1);
+    if (detail) {
+        Draw_Text(FONT_BODY, SET_X, Text_Mid(FONT_BODY, mid + 10.0f), COL_W70, detail, -1);
+    }
+    Draw_Switch(SET_X + SET_W - SWITCH_W, mid, on, 1.0f);
+    return y + h;
+}
+
+static void Set_Stages(int at, int from, float ease) {
+    float x = (UI_W - (SET_STAGE_W + SET_STAGE_GAP) * SET_STAGES + SET_STAGE_GAP) * 0.5f;
     int i;
 
-    for (i = 0; i < GUIDE_STEPS; i++) {
-        Draw_StepMark(x, y + 4.0f, 28.0f, i, active);
-        Draw_Text(FONT_HEAD, x + 44.0f, Text_Mid(FONT_HEAD, y + 9.0f), COL_WHITE, T(TXT_GUIDE_GET + i * 2), -1);
-        y = Draw_Wrapped(FONT_BODY, x + 44.0f, y + 22.0f, w - 44.0f, GUIDE_LINE, COL_W70, T(TXT_GUIDE_GET_DETAIL + i * 2)) + GUIDE_GAP;
+    for (i = 0; i < SET_STAGES; i++) {
+        float fill = i <= SDL_min(at, from) ? 1.0f : i <= at ? ease : i <= from ? 1.0f - ease : 0.0f;
+
+        Draw_Round(x, SET_STAGE_Y, SET_STAGE_W, 4.0f, 2.0f, COL_P4);
+        if (fill > 0.0f) {
+            Draw_Round(x, SET_STAGE_Y, SDL_max(4.0f, SET_STAGE_W * fill), 4.0f, 2.0f, COL_WHITE);
+        }
+        x += SET_STAGE_W + SET_STAGE_GAP;
     }
 }
 
-static void Draw_PakExample(float x, float bottom, float w) {
-    float y = bottom - PAK_BOX_H;
-
-    Draw_Text(FONT_BODY, x, Text_Mid(FONT_BODY, y + 10.0f), COL_W70, T(TXT_PAK_EXAMPLE), -1);
-    y += 28.0f;
-    Draw_Round(x, y, w, 76.0f, ROW_R, COL_P3);
-    Draw_Path(x + 14.0f, y + 12.0f, w - 28.0f, COL_W70, PAK_EXAMPLE);
-    Draw_Round(x + 16.0f, y + 44.0f, 14.0f, 18.0f, 3.0f, COL_W85);
-    Draw_Text(FONT_HEAD, x + 40.0f, Text_Mid(FONT_HEAD, y + 53.0f), COL_WHITE, "pak00.pk3", -1);
-    Draw_Para(FONT_BODY, x, y + 88.0f, w, 25.0f, COL_W70, T(TXT_PAK_STEAM));
+static float Draw_PakExample(float y) {
+    y = Set_Para(FONT_BODY, y, 25.0f, COL_W85, T(TXT_PAK_EXAMPLE)) + 4.0f;
+    Draw_Round(SET_X, y, SET_W, 76.0f, ROW_R, Col_Alpha(COL_WHITE, 0.10f));
+    Draw_Path(SET_X + 14.0f, y + 12.0f, SET_W - 28.0f, COL_W85, PAK_EXAMPLE);
+    Draw_Round(SET_X + 16.0f, y + 44.0f, 14.0f, 18.0f, 3.0f, COL_W85);
+    Draw_Text(FONT_HEAD, SET_X + 40.0f, Text_Mid(FONT_HEAD, y + 53.0f), COL_WHITE, "pak00.pk3", -1);
+    return Set_Para(FONT_BODY, y + 84.0f, 25.0f, COL_W85, T(TXT_PAK_STEAM));
 }
 
 static float Second_Width(const char* text) {
@@ -1139,41 +1102,42 @@ static void Draw_Second(int index, float x, float y, float h, const char* text, 
     Draw_Caps(FONT_BOXBTN, x + 24.0f, y + h * 0.5f, ready ? Col_Mix(COL_W85, COL_WHITE, hot) : COL_W40, text, TRACK_BUTTON);
 }
 
-static float Draw_PathRow(int index, float x, float y, float w, const char* path, const char* button, bool ready) {
-    float bw = Second_Width(button), fw = w - bw - 10.0f;
+static float Draw_PathRow(int index, float y, const char* path, const char* button, bool ready) {
+    float bw = Second_Width(button), fw = SET_W - bw - 10.0f;
 
-    Draw_Round(x, y, fw, FIELD_H, ROW_R, COL_P2);
-    Draw_Path(x + 14.0f, Text_Mid(FONT_BODY, y + FIELD_H * 0.5f), fw - 28.0f, COL_WHITE, path);
-    Draw_Second(index, x + w - bw, y, FIELD_H, button, ready);
+    Draw_Round(SET_X, y, fw, FIELD_H, ROW_R, Col_Alpha(COL_WHITE, 0.10f));
+    Draw_Path(SET_X + 14.0f, Text_Mid(FONT_BODY, y + FIELD_H * 0.5f), fw - 28.0f, COL_WHITE, path);
+    Draw_Second(index, SET_X + SET_W - bw, y, FIELD_H, button, ready);
     return y + FIELD_H;
 }
 
 static bool Setup_Body(int step, bool scanning, const char** next, const char** alt, const char** note) {
     char line[256], size[32];
-    float x = IN_X, w = TEXT_W, y;
+    bool missing = step == STEP_FILES && !scanning && !setup.found;
+    float y;
     int i;
 
     *next = *alt = *note = NULL;
-    y = Draw_Title(NULL, T(TXT_TITLE_FILES + step - 1));
+    y = Set_Title(missing || step == STEP_PREFS ? SET_HIGH : SET_MID, T(TXT_TITLE_FILES + step - 1));
     if (scanning) {
-        Draw_Para(FONT_TEXT, x, y, w, 28.0f, COL_W85, T(TXT_SCANNING));
+        Set_Para(FONT_TEXT, y, 28.0f, COL_W85, T(TXT_SCANNING));
         return false;
     }
     switch (step) {
         case STEP_FILES:
             if (setup.found) {
-                y = Draw_Para(FONT_TEXT, x, y, w, 28.0f, COL_W85, T(TXT_FILES_FOUND));
-                y = Draw_PathRow(BTN_ALT, x, y + 12.0f, w, setup.pak, T(TXT_CHOOSE_OTHER), SDL_GetAtomicInt(&jobRun) != RUN_BUSY);
+                y = Set_Para(FONT_TEXT, y, 28.0f, COL_W85, T(TXT_FILES_FOUND));
+                y = Draw_PathRow(BTN_ALT, y + 12.0f, setup.pak, T(TXT_CHOOSE_OTHER), SDL_GetAtomicInt(&jobRun) != RUN_BUSY);
                 *note = T(setup.canLink ? TXT_FILES_SAFE : TXT_PAK_COPY);
                 *next = T(TXT_NEXT);
             } else {
-                y = Draw_Para(FONT_TEXT, x, y, w, 28.0f, COL_W85, T(TXT_FILES_MISSING));
-                y = Draw_Para(FONT_TEXT, x, y + 12.0f, w, 28.0f, COL_W70, T(TXT_FILES_HOW));
-                Draw_PakExample(SIDE_X, BODY_TOP + 30.0f + PAK_BOX_H, SIDE_W);
+                y = Set_Para(FONT_BODY, y, 25.0f, setup.wrongFile ? COL_WHITE : COL_W85, T(setup.wrongFile ? TXT_WRONG_FILE : TXT_FILES_MISSING));
+                y = Set_Para(FONT_BODY, y + 10.0f, 25.0f, COL_W85, T(TXT_FILES_HOW));
+                y = Draw_PakExample(y + 10.0f);
                 *next = T(TXT_FIND_PAK);
                 *alt = T(TXT_SEARCH_AGAIN);
             }
-            if (setup.wrongFile) {
+            if (setup.wrongFile && setup.found) {
                 *note = T(TXT_WRONG_FILE);
             }
             if (setup.failed) {
@@ -1182,16 +1146,15 @@ static bool Setup_Body(int step, bool scanning, const char** next, const char** 
             break;
         case STEP_SETTINGS:
             if (!setup.count[KIND_CONFIG] && !setup.count[KIND_HUD]) {
-                y = Draw_Para(FONT_TEXT, x, y, w, 28.0f, COL_W85, T(TXT_NO_SETTINGS));
+                y = Set_Para(FONT_TEXT, y, 28.0f, COL_W85, T(TXT_NO_SETTINGS));
                 *next = T(TXT_NEXT);
                 break;
             }
-            y = Draw_Para(FONT_TEXT, x, y, w, 28.0f, COL_W85, T(TXT_SETTINGS_INTRO)) + 12.0f;
+            y = Set_Para(FONT_TEXT, y, 28.0f, COL_W85, T(TXT_SETTINGS_INTRO)) + 12.0f;
             for (i = KIND_CONFIG; i <= KIND_HUD; i++) {
                 if (setup.count[i]) {
                     SDL_snprintf(line, sizeof(line), T(setup.count[i] == 1 ? TXT_FILE_ONE : TXT_FILE_MANY), setup.count[i]);
-                    Draw_Check(BTN_OPT_A + i, x - 12.0f, y, w + 24.0f, setup.want[i], T(i == KIND_CONFIG ? TXT_CONFIG : TXT_HUD), line);
-                    y += 48.0f;
+                    y = Set_Choice(BTN_OPT_A + i, y, SET_ROW_TALL, setup.want[i], T(i == KIND_CONFIG ? TXT_CONFIG : TXT_HUD), line);
                 }
             }
             *note = T(setup.failed ? TXT_FILES_FAILED : TXT_UNCHANGED);
@@ -1203,36 +1166,25 @@ static bool Setup_Body(int step, bool scanning, const char** next, const char** 
             }
             break;
         case STEP_PREFS:
-            y = Draw_Para(FONT_TEXT, x, y, w, 28.0f, COL_W85, T(TXT_PREFS_INTRO)) + 12.0f;
+            y = Set_Para(FONT_TEXT, y, 28.0f, COL_W85, T(TXT_PREFS_INTRO)) + 12.0f;
+            y = Set_Choice(BTN_OPT_A, y, SET_ROW, prefShortcut, T(TXT_SHORTCUT), NULL);
 #ifdef _WIN32
-            {
-                float half = (w + 24.0f) * 0.5f;
-
-                Draw_Check(BTN_OPT_A, x - 12.0f, y, half - 6.0f, prefShortcut, T(TXT_SHORTCUT), "");
-                Draw_Check(BTN_OPT_D, x - 6.0f + half, y, half - 6.0f, prefDemos, T(TXT_DEMOS_OPEN), "");
-                Draw_Check(BTN_OPT_B, x - 12.0f, y + 48.0f, half - 6.0f, prefStartup, T(TXT_STARTUP), "");
-                Draw_Check(BTN_OPT_C, x - 6.0f + half, y + 48.0f, half - 6.0f, prefBeta, T(TXT_BETA), "");
-                y += 96.0f;
-            }
-#else
-            Draw_Check(BTN_OPT_A, x - 12.0f, y, w + 24.0f, prefShortcut, T(TXT_SHORTCUT), "");
-            Draw_Check(BTN_OPT_B, x - 12.0f, y + 48.0f, w + 24.0f, prefStartup, T(TXT_STARTUP), "");
-            Draw_Check(BTN_OPT_C, x - 12.0f, y + 96.0f, w + 24.0f, prefBeta, T(TXT_BETA), "");
-            y += 144.0f;
+            y = Set_Choice(BTN_OPT_D, y, SET_ROW, prefDemos, T(TXT_DEMOS_OPEN), NULL);
 #endif
+            y = Set_Choice(BTN_OPT_B, y, SET_ROW, prefStartup, T(TXT_STARTUP), NULL);
+            y = Set_Choice(BTN_OPT_C, y, SET_ROW, prefBeta, T(TXT_BETA), NULL);
             *next = T(TXT_FINISH);
             break;
         default:
             if (setup.count[KIND_DEMOS]) {
                 Size_Text(setup.bytes[KIND_DEMOS], size, sizeof(size));
                 SDL_snprintf(line, sizeof(line), T(setup.count[KIND_DEMOS] == 1 ? TXT_DEMO_ONE : TXT_DEMO_MANY), setup.count[KIND_DEMOS], size);
-                y = Draw_Para(FONT_TEXT, x, y, w, 28.0f, COL_W85, line);
+                y = Set_Para(FONT_TEXT, y, 28.0f, COL_W85, line);
             } else {
-                y = Draw_Para(FONT_TEXT, x, y, w, 28.0f, COL_W85, T(TXT_NO_DEMOS));
+                y = Set_Para(FONT_TEXT, y, 28.0f, COL_W85, T(TXT_NO_DEMOS));
             }
             if (setup.user[0]) {
-                Draw_Check(BTN_OPT_A, x - 12.0f, y + 12.0f, w + 24.0f, setup.share, T(TXT_SHARE), "");
-                y += 60.0f;
+                y = Set_Choice(BTN_OPT_A, y + 12.0f, SET_ROW, setup.share, T(TXT_SHARE), NULL);
             }
             if (!setup.share && !setup.count[KIND_DEMOS]) {
                 *next = T(TXT_NEXT);
@@ -1253,7 +1205,7 @@ static bool Setup_Body(int step, bool scanning, const char** next, const char** 
 
 static void Setup_Note(const char* note) {
     if (note) {
-        Draw_Para(FONT_BODY, IN_X, setupBodyEnd + 18.0f, TEXT_W, 25.0f, setup.failed || setup.wrongFile ? COL_WHITE : COL_W70, note);
+        Set_Para(FONT_BODY, setupBodyEnd + 18.0f, 25.0f, setup.failed || setup.wrongFile ? COL_WHITE : COL_W85, note);
     }
 }
 
@@ -1262,36 +1214,20 @@ static void Draw_Setup(void) {
     int run = SDL_GetAtomicInt(&jobRun);
     bool scanning = run == RUN_BUSY && jobKind == JOB_SCAN;
     bool working = run == RUN_BUSY && !scanning;
-    float gap = (SIDE_W - MARK_HEAD * GUIDE_STEPS) / (GUIDE_STEPS - 1), by = PANEL_Y + (HEAD_H - MARK_HEAD) * 0.5f;
-    float ease = Step_Ease(), fade = SDL_min(1.0f, stepHeat * 5.0f);
-    int at = Step_Index(setup.step), from = Step_Index(stepFrom);
+    float ease = Step_Ease(), gone = 1.0f - stepHeat * 10.0f, fade = SDL_clamp((stepHeat - 0.1f) * 8.0f, 0.0f, 1.0f);
+    bool back = setup.step > STEP_FILES;
+    float x;
     const char* next;
     const char* alt;
     const char* note;
-    int i;
 
     Buttons_Hide(BTN_PLAY, BTN_OPT_D);
-    for (i = 0; i < GUIDE_STEPS; i++) {
-        float bx = SIDE_X + (MARK_HEAD + gap) * (float)i;
-
-        if (i < GUIDE_STEPS - 1) {
-            float lx = bx + MARK_HEAD + 8.0f, lw = gap - 16.0f, fill = i < at ? 1.0f : 0.0f;
-
-            if (stepHeat < 1.0f && stepDir && from != at && i == (stepDir > 0 ? at - 1 : at)) {
-                fill = stepDir > 0 ? ease : 1.0f - ease;
-            }
-            Draw_Rect(lx, by + MARK_HEAD * 0.5f - 1.0f, lw, 2.0f, COL_DOT);
-            if (fill > 0.0f) {
-                Draw_Rect(lx, by + MARK_HEAD * 0.5f - 1.0f, lw * fill, 2.0f, COL_WHITE);
-            }
-        }
-        Draw_StepMark(bx, by, MARK_HEAD, i, at);
-    }
-    if (stepHeat < 1.0f && fade < 1.0f && stepDir && stepFrom != STEP_NONE && stepFrom != setup.step) {
+    Set_Stages(Step_Index(setup.step), stepHeat < 1.0f && stepDir ? Step_Index(stepFrom) : Step_Index(setup.step), ease);
+    if (gone > 0.0f && stepDir && stepFrom != STEP_NONE && stepFrom != setup.step) {
         button_t keep[BTN_COUNT];
 
         SDL_memcpy(keep, buttons, sizeof(keep));
-        Slide_Begin(-(float)stepDir * 100.0f * ease, 1.0f - fade);
+        Slide_Begin(-(float)stepDir * 100.0f * ease, gone);
         Setup_Body(stepFrom, false, &next, &alt, &note);
         Setup_Note(note);
         SDL_memcpy(buttons, keep, sizeof(keep));
@@ -1304,35 +1240,37 @@ static void Draw_Setup(void) {
     if (working) {
         Slide_End();
         SDL_snprintf(work, sizeof(work), T(TXT_WORKING), (int)(Job_Done() * 100.0f));
-        Draw_Big(BTN_NEXT, SIDE_X, PLAY_Y, SIDE_W, next, false, Job_Done(), work, NULL);
+        Draw_Big(BTN_NEXT, (UI_W - SET_PLAY_W) * 0.5f, SET_PLAY_Y, SET_PLAY_W, next, false, Job_Done(), work, NULL);
         Buttons_Hide(BTN_NEXT, BTN_OPT_D);
         return;
     }
     Setup_Note(note);
     Slide_End();
-    Draw_Big(BTN_NEXT, SIDE_X, PLAY_Y, SIDE_W, next, true, 0.0f, NULL, NULL);
-    if (alt) {
-        Draw_Second(BTN_ALT, SIDE_X - 12.0f - Second_Width(alt), PLAY_Y, PLAY_H, alt, true);
+    Draw_Big(BTN_NEXT, (UI_W - SET_PLAY_W) * 0.5f, SET_PLAY_Y, SET_PLAY_W, next, true, 0.0f, NULL, NULL);
+    x = (UI_W - (back ? Second_Width(T(TXT_BACK)) : 0.0f) - (alt ? Second_Width(alt) : 0.0f) - (back && alt ? 10.0f : 0.0f)) * 0.5f;
+    if (back) {
+        Draw_Second(BTN_BACK, x, SET_PLAY_Y + PLAY_H + 14.0f, SET_SECOND_H, T(TXT_BACK), true);
+        x += Second_Width(T(TXT_BACK)) + 10.0f;
     }
-    if (setup.step > STEP_FILES) {
-        Draw_Second(BTN_BACK, IN_X, PLAY_Y, PLAY_H, T(TXT_BACK), true);
+    if (alt) {
+        Draw_Second(BTN_ALT, x, SET_PLAY_Y + PLAY_H + 14.0f, SET_SECOND_H, alt, true);
     }
 }
 
 static void Draw_Install(void) {
     char line[128];
-    float x = IN_X, w = TEXT_W, y;
+    float x = (UI_W - SET_PLAY_W) * 0.5f, y;
     bool busy = SDL_GetAtomicInt(&jobRun) == RUN_BUSY || install.done;
     const char* note;
 
     Buttons_Hide(BTN_PLAY, BTN_OPT_D);
     note = install.fail != FAIL_NONE ? T(TXT_FAIL_FOLDER + install.fail - 1) : install.adopt ? T(TXT_ADOPT) : Local_Fresh() ? T(TXT_FROM_FILE) : NULL;
-    y = Draw_Title(NULL, T(TXT_INSTALL_TITLE));
     if (!install.adopt) {
-        Draw_Guide(SIDE_X, BODY_TOP + 30.0f, SIDE_W, 0);
+        Set_Stages(0, 0, 1.0f);
     }
-    y = Draw_Para(FONT_TEXT, x, y, w, 28.0f, COL_W85, T(TXT_INSTALL_WHERE));
-    y = Draw_PathRow(BTN_ALT, x, y + 12.0f, w, install.dir, T(TXT_CHANGE_FOLDER), !busy);
+    y = Set_Title(SET_MID, T(TXT_INSTALL_TITLE));
+    y = Set_Para(FONT_TEXT, y, 28.0f, COL_W85, T(TXT_INSTALL_WHERE));
+    y = Draw_PathRow(BTN_ALT, y + 12.0f, install.dir, T(TXT_CHANGE_FOLDER), !busy);
     if (busy) {
         float done = install.done ? 1.0f : Job_Done();
 
@@ -1341,13 +1279,13 @@ static void Draw_Install(void) {
         } else {
             SDL_strlcpy(line, T(TXT_INSTALLING), sizeof(line));
         }
-        Draw_Big(BTN_NEXT, SIDE_X, PLAY_Y, SIDE_W, T(TXT_INSTALL), false, done, line, NULL);
+        Draw_Big(BTN_NEXT, x, SET_PLAY_Y, SET_PLAY_W, T(TXT_INSTALL), false, done, line, NULL);
         return;
     }
     if (note) {
-        Draw_Para(FONT_BODY, x, y + 18.0f, w, 25.0f, install.fail != FAIL_NONE ? COL_WHITE : COL_W70, note);
+        Set_Para(FONT_BODY, y + 18.0f, 25.0f, install.fail != FAIL_NONE ? COL_WHITE : COL_W85, note);
     }
-    Draw_Big(BTN_NEXT, SIDE_X, PLAY_Y, SIDE_W, T(TXT_INSTALL), true, 0.0f, NULL, NULL);
+    Draw_Big(BTN_NEXT, x, SET_PLAY_Y, SET_PLAY_W, T(TXT_INSTALL), true, 0.0f, NULL, NULL);
 }
 
 static float Menu_Drop(float open) {

@@ -61,7 +61,7 @@ static void Hub_Draw(void) {
     }
     Draw_Sheet(HUB_X, HUB_Y, HUB_W, end - HUB_Y, Col_Mix(COL_P1, hubHueBody, hubHue * e));
     Draw_Strip(HUB_X, HUB_Y, HUB_W, Col_Mix(COL_P2, hubHueStrip, hubHue * e));
-    Draw_Snow(1, HUB_X, HUB_Y, HUB_W, 1.3f);
+    Draw_Snow(0, HUB_X, HUB_Y, HUB_W, 1.3f);
     Button_Set(BTN_HUB, HUB_X, HUB_Y, HUB_W, end - HUB_Y, hubLive);
     hubClipTop = 0.0f;
     hubClipBottom = UI_H;
