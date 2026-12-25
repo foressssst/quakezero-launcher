@@ -24,7 +24,7 @@
   "TXT_FROM_FILE": "将使用启动器旁边的 ZIP 文件安装 Quake Zero。",
   "TXT_ADOPT": "已找到 Quake Zero 的安装。只会添加启动器。",
   "TXT_FAIL_FOLDER": "无法使用此文件夹。请选择其他文件夹。",
-  "TXT_FAIL_NET": "下载失败。请检查网络连接后重试。",
+  "TXT_FAIL_NET": "无法完成下载。请检查网络连接，并确认防火墙或杀毒软件是否拦截了启动器。",
   "TXT_FAIL_FILE": "无法安装文件。请确认磁盘空间充足。",
   "TXT_FAIL_BUSY": "请关闭 Quake Zero 后重试。",
   "TXT_PLAY_STEAM": "打开 Steam 并开始游戏",

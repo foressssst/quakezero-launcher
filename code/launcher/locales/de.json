@@ -24,7 +24,7 @@
   "TXT_FROM_FILE": "Quake Zero wird aus der ZIP-Datei neben dem Launcher installiert.",
   "TXT_ADOPT": "Eine Quake-Zero-Installation wurde gefunden. Es wird nur der Launcher hinzugefügt.",
   "TXT_FAIL_FOLDER": "Dieser Ordner kann nicht verwendet werden. Wähle einen anderen.",
-  "TXT_FAIL_NET": "Der Download ist fehlgeschlagen. Prüfe deine Internetverbindung und versuche es erneut.",
+  "TXT_FAIL_NET": "Der Download konnte nicht abgeschlossen werden. Prüfe deine Internetverbindung und ob Firewall oder Antivirus den Launcher blockieren.",
   "TXT_FAIL_FILE": "Die Dateien konnten nicht installiert werden. Prüfe, ob genug Speicherplatz frei ist.",
   "TXT_FAIL_BUSY": "Schließe Quake Zero und versuche es erneut.",
   "TXT_PLAY_STEAM": "Steam öffnen und spielen",
