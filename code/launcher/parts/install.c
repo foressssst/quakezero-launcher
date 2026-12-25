@@ -190,6 +190,8 @@ static void Settings_Load(void) {
     if (version[0] && !SDL_strcmp(version, installedVersion)) {
         Cfg_Word(text, "shown", installedShown, sizeof(installedShown));
     }
+    Cfg_Word(text, "beta", number, sizeof(number));
+    Beta_Code(number, betaCode, sizeof(betaCode));
     Cfg_Word(text, "setup", word, sizeof(word));
     setupSaved = !SDL_strcmp(word, "1")   ? STEP_FILES
                  : !SDL_strcmp(word, "2") ? STEP_SETTINGS
@@ -271,6 +273,9 @@ static void Settings_Write(const char* root) {
                  betaChannel ? "beta" : "stable");
     if (installedShown[0]) {
         SDL_snprintf(text + strlen(text), sizeof(text) - strlen(text), "shown = \"%s\"\n", installedShown);
+    }
+    if (betaCode[0] && !betaAsked) {
+        SDL_snprintf(text + strlen(text), sizeof(text) - strlen(text), "beta = \"%s\"\n", betaCode);
     }
     if (setupSaved != STEP_NONE) {
         SDL_snprintf(text + strlen(text), sizeof(text) - strlen(text), "setup = %d\n", setupSaved);
@@ -2382,6 +2387,7 @@ static bool Check_Again(void) {
     autoTried = false;
     updateAvailable = false;
     updateForced = false;
+    SDL_strlcpy(checkCode, betaCode, sizeof(checkCode));
     checkAt = SDL_GetTicks();
     SDL_SetAtomicInt(&checkState, CHECK_RUNNING);
     SDL_SetAtomicInt(&checkAlive, 1);
@@ -2408,6 +2414,22 @@ static void Beta_Set(bool on) {
     betaChannel = on;
     Settings_Save();
     checkPending = !Check_Again();
+}
+
+static bool Beta_Join(void) {
+    char* clip = betaCode[0] ? NULL : SDL_GetClipboardText();
+    bool ok = betaCode[0] || (clip && Beta_Code(clip, betaCode, sizeof(betaCode)));
+
+    if (!clip) {
+        betaCode[0] = '\0';
+    }
+    SDL_free(clip);
+    if (ok) {
+        betaAsked = betaCode[0] != '\0';
+        Settings_Save();
+        checkPending = !Check_Again();
+    }
+    return ok;
 }
 
 static void Path_Reveal(const char* path) {

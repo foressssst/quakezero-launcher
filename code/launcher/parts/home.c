@@ -1360,13 +1360,13 @@ static void Draw_More(void) {
 }
 
 static bool Option_On(int i) {
-    const bool on[] = {betaChannel, autoUpdateOn, startupOn, trayOnGame, demosOn, qlNameOn};
+    const bool on[] = {betaChannel, autoUpdateOn, startupOn, trayOnGame, betaCode[0] != '\0', demosOn, qlNameOn};
 
     return i >= OPTS_TOGGLES && on[i - OPTS_TOGGLES];
 }
 
 static void Option_Row(int i, float x, float y, float open, bool armed) {
-    static const int labels[OPTS_ROWS] = {TXT_OPEN_FOLDER, TXT_RUN_SETUP, TXT_REPAIR, TXT_CHECK_NOW, TXT_OPT_COMMANDS, TXT_REPORT_MENU, TXT_BETA, TXT_AUTO_UPDATE, TXT_STARTUP, TXT_TRAY_GAME,
+    static const int labels[OPTS_ROWS] = {TXT_OPEN_FOLDER, TXT_RUN_SETUP, TXT_REPAIR, TXT_CHECK_NOW, TXT_OPT_COMMANDS, TXT_REPORT_MENU, TXT_BETA, TXT_AUTO_UPDATE, TXT_STARTUP, TXT_TRAY_GAME, TXT_CLOSED_BETA,
 #ifdef _WIN32
                                           TXT_DEMOS_OPEN, TXT_QL_NAME
 #endif
@@ -1389,7 +1389,7 @@ static void Option_Row(int i, float x, float y, float open, bool armed) {
 
 static void Draw_Options(void) {
     static const int heads[4] = {TXT_SET_UPDATES, TXT_SET_GAME, TXT_SET_LAUNCHER, TXT_SET_HELP};
-    static const int groups[4][4] = {{3, 7, 6, -1}, {0, 2, 1, -1}, {8, 9, 10, 11}, {4, 5, -1, -1}};
+    static const int groups[4][4] = {{3, 7, 6, 10}, {0, 2, 1, -1}, {8, 9, 11, 12}, {4, 5, -1, -1}};
     float open = optsHeat * optsHeat * (3.0f - 2.0f * optsHeat), y = 0.0f;
     int g, k;
 

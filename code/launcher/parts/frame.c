@@ -462,6 +462,12 @@ static void Option_Pick(int i) {
             optsOpen = true;
             break;
         case 10:
+            if (!Beta_Join()) {
+                Toast(T(TXT_CLOSED_BETA_HOW));
+            }
+            optsOpen = true;
+            break;
+        case 11:
             Demos_Set(!demosOn);
             demosOn = Demos_On();
             optsOpen = true;

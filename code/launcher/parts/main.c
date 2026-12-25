@@ -3,7 +3,17 @@ static bool Update_Quiet(void) {
 }
 
 static void Check_Settle(void) {
-    if (SDL_GetAtomicInt(&checkState) == CHECK_DONE && latestShown[0] && !SDL_strcmp(installedVersion, latestVersion) && SDL_strcmp(installedShown, latestShown)) {
+    bool done = SDL_GetAtomicInt(&checkState) == CHECK_DONE;
+
+    if (betaAsked && !SDL_strcmp(checkCode, betaCode)) {
+        betaAsked = false;
+        if (!done || !betaFound) {
+            betaCode[0] = '\0';
+        }
+        Settings_Save();
+        Toast(T(!done ? TXT_CHECK_FAILED : betaFound ? TXT_CLOSED_BETA_ON : TXT_CLOSED_BETA_BAD));
+    }
+    if (done && latestShown[0] && !SDL_strcmp(installedVersion, latestVersion) && SDL_strcmp(installedShown, latestShown)) {
         SDL_strlcpy(installedShown, latestShown, sizeof(installedShown));
         Settings_Save();
     }
@@ -579,6 +589,7 @@ int main(int argc, char** argv) {
 
     SDL_SetAtomicInt(&checkState, install.active ? CHECK_FAILED : CHECK_RUNNING);
     checkAt = SDL_GetTicks();
+    SDL_strlcpy(checkCode, betaCode, sizeof(checkCode));
     SDL_SetAtomicInt(&checkAlive, 1);
     checkThread = install.active ? NULL : SDL_CreateThread(Check_Thread, "check", NULL);
     if (!checkThread) {

@@ -1105,12 +1105,84 @@ static bool Package_Find(const char* json, pack_t* pack) {
     return Release_Tag(json, tag, sizeof(tag)) && Package_Mirror(tag[0] == 'v' ? tag + 1 : tag, pack);
 }
 
-static bool Update_Order(const pack_t* pack, const char* installed, bool previews, bool* force) {
+static bool Update_Order(const pack_t* pack, const char* installed, bool previews, bool beta, bool* force) {
     int order = Version_Compare(pack->version, installed);
-    bool back = !previews && SDL_strstr(installed, "-preview-");
+    bool back = (!previews && SDL_strstr(installed, "-preview-")) || (!beta && SDL_strstr(installed, "-beta-"));
 
     *force = !pack->unsignedYet && pack->url[0] && order > 0 && pack->minimum[0] && Version_Compare(installed, pack->minimum) < 0;
     return !pack->unsignedYet && (order > 0 || (order < 0 && back && pack->url[0]));
+}
+
+static bool Beta_Code(const char* text, char* out, size_t size) {
+    static const char shape[] = "QZ-xxxx-xxxx-xxxx";
+    size_t i;
+
+    out[0] = '\0';
+    while (SDL_isspace((unsigned char)*text)) {
+        text++;
+    }
+    for (i = 0; shape[i] && i < size - 1; i++) {
+        int c = SDL_toupper((unsigned char)text[i]);
+
+        if (shape[i] == 'x' ? !SDL_isalnum(c) : c != shape[i]) {
+            out[0] = '\0';
+            return false;
+        }
+        out[i] = (char)c;
+    }
+    out[i] = '\0';
+    for (text += i; SDL_isspace((unsigned char)*text); text++) {
+    }
+    if (*text) {
+        out[0] = '\0';
+    }
+    return !*text;
+}
+
+static bool Beta_Read(const char* text, char* version, size_t versionSize, char* dir, size_t dirSize) {
+    const char* space = strchr(text, ' ');
+    long parts[5];
+    size_t i;
+
+    if (!space || (size_t)(space - text) >= versionSize || dirSize < 33) {
+        return false;
+    }
+    SDL_strlcpy(version, text, (size_t)(space - text) + 1);
+    for (i = 0; i < 32 && SDL_isxdigit((unsigned char)space[1 + i]); i++) {
+        dir[i] = space[1 + i];
+    }
+    dir[i] = '\0';
+    return i == 32 && !SDL_isalnum((unsigned char)space[33]) && Version_Parts(version, parts) && !parts[3];
+}
+
+static bool Beta_Fetch(pack_t* pack) {
+    unsigned char digest[32];
+    char url[256], text[128], dir[40], name[65];
+    sha_t sha;
+    int i;
+
+    SDL_zerop(pack);
+    betaOver = false;
+    if (!checkCode[0]) {
+        return false;
+    }
+    Sha_Init(&sha);
+    Sha_Update(&sha, checkCode, strlen(checkCode));
+    Sha_Final(&sha, digest);
+    for (i = 0; i < 32; i++) {
+        SDL_snprintf(name + i * 2, 3, "%02x", digest[i]);
+    }
+    SDL_snprintf(url, sizeof(url), FILES_ROOT "beta/%s.txt", name);
+    if (!Http_Get(url, text, sizeof(text))) {
+        return false;
+    }
+    betaOver = !strncmp(text, "none", 4);
+    if (betaOver || !Beta_Read(text, pack->version, sizeof(pack->version), dir, sizeof(dir))) {
+        return betaOver;
+    }
+    SDL_snprintf(pack->dir, sizeof(pack->dir), "beta/%s", dir);
+    Files_Find(pack);
+    return true;
 }
 
 static void Notes_Fetch(const char* json) {
@@ -1141,14 +1213,16 @@ static void Notes_Fetch(const char* json) {
 #endif
         SDL_snprintf(name, sizeof(name), "\"notas-%s.md\"", langCodes[l]);
         p = strstr(json, name);
-        if (p) {
+        if (betaDir[0]) {
+            SDL_snprintf(url, sizeof(url), FILES_ROOT "%s/notas-%s.md", betaDir, langCodes[l]);
+        } else if (p) {
             Json_Text(Json_Value(p, "\"browser_download_url\""), url, sizeof(url));
         } else if (!latestNotes[0]) {
             SDL_snprintf(url, sizeof(url), NOTES_URL "%s/notas-%s.md", latestTag, langCodes[l]);
         } else {
             url[0] = '\0';
         }
-        if (!SDL_strncmp(url, NOTES_URL, sizeof(NOTES_URL) - 1) && !Http_Get(url, notesFetched, sizeof(notesFetched))) {
+        if ((betaDir[0] || !SDL_strncmp(url, NOTES_URL, sizeof(NOTES_URL) - 1)) && !Http_Get(url, notesFetched, sizeof(notesFetched))) {
             notesFetched[0] = '\0';
         }
         SDL_strlcpy(notesNew[l], notesFetched, sizeof(notesNew[l]));
@@ -1186,6 +1260,7 @@ static bool Release_Fetch(char* out, int size) {
 
 static int SDLCALL Check_Thread(void* unused) {
     char season[64];
+    pack_t beta;
 
     (void)unused;
     if (Http_Get(FILES_ROOT "launcher/temporada.txt", season, sizeof(season))) {
@@ -1199,8 +1274,16 @@ static int SDLCALL Check_Thread(void* unused) {
     SDL_strlcpy(latestVersion, latestTag[0] == 'v' ? latestTag + 1 : latestTag, sizeof(latestVersion));
     Json_Text(Json_Value(httpText, "\"body\""), latestNotes, sizeof(latestNotes));
     Package_Find(httpText, &packLatest);
+    betaDir[0] = '\0';
+    betaFound = Beta_Fetch(&beta);
+    if (beta.url[0] && Version_Compare(beta.version, latestVersion) > 0) {
+        packLatest = beta;
+        SDL_strlcpy(betaDir, beta.dir, sizeof(betaDir));
+        SDL_strlcpy(latestVersion, beta.version, sizeof(latestVersion));
+        latestNotes[0] = '\0';
+    }
     SDL_strlcpy(latestShown, packLatest.name, sizeof(latestShown));
-    updateAvailable = Update_Order(&packLatest, installedVersion, betaChannel, &updateForced);
+    updateAvailable = Update_Order(&packLatest, installedVersion, betaChannel, checkCode[0] && !betaOver, &updateForced);
 #ifdef LAUNCHER_SHOT
     Notes_Fetch(httpText);
     SDL_SetAtomicInt(&notesReady, 1);

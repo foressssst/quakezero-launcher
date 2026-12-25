@@ -145,9 +145,9 @@
 #define SORT_NAME 15
 #define CLOSE_ICON 12.0f
 #ifdef _WIN32
-#define OPTS_ROWS 12
+#define OPTS_ROWS 13
 #else
-#define OPTS_ROWS 10
+#define OPTS_ROWS 11
 #endif
 #define CMD_GROUPS 9
 #define CMD_SIDE 236.0f
@@ -160,7 +160,7 @@
 #define OPTS_TOGGLES 6
 #define OPTS_COL 312.0f
 #define OPTS_HEAD 36.0f
-#define OPTS_LINES 6
+#define OPTS_LINES 7
 #define OPTS_W (OPTS_COL * 2.0f + MENU_PAD * 5.0f)
 #define OPTS_ROW 40.0f
 #define OPTS_GAP 10.0f
@@ -952,6 +952,12 @@ static char latestTag[32];
 static char latestVersion[32];
 static char latestShown[32];
 static char installedShown[32];
+static char betaCode[24];
+static char checkCode[24];
+static char betaDir[64];
+static bool betaFound;
+static bool betaOver;
+static bool betaAsked;
 static bool updateForced;
 static bool updateAvailable;
 static char latestNotes[NOTES_MAX];
