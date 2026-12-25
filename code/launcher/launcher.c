@@ -656,6 +656,9 @@ typedef struct {
 
 typedef struct {
     char version[32];
+    char dir[64];
+    char name[32];
+    char minimum[32];
     char url[512];
     char hash[65];
     Sint64 size;
@@ -947,6 +950,9 @@ enum { SEASON_AUTO, SEASON_ON, SEASON_OFF };
 static char httpText[HTTP_MAX];
 static char latestTag[32];
 static char latestVersion[32];
+static char latestShown[32];
+static char installedShown[32];
+static bool updateForced;
 static bool updateAvailable;
 static char latestNotes[NOTES_MAX];
 static char langNotes[LANG_COUNT][NOTES_MAX];

@@ -187,6 +187,9 @@ static void Settings_Load(void) {
     } else if (gameFound) {
         SDL_strlcpy(installedVersion, "0", sizeof(installedVersion));
     }
+    if (version[0] && !SDL_strcmp(version, installedVersion)) {
+        Cfg_Word(text, "shown", installedShown, sizeof(installedShown));
+    }
     Cfg_Word(text, "setup", word, sizeof(word));
     setupSaved = !SDL_strcmp(word, "1")   ? STEP_FILES
                  : !SDL_strcmp(word, "2") ? STEP_SETTINGS
@@ -262,10 +265,13 @@ static void Addr_Write(char* text, size_t size, const char* key, char (*list)[48
 }
 
 static void Settings_Write(const char* root) {
-    char path[1200], text[800 + (FAV_MAX + REC_MAX) * 48];
+    char path[1200], text[1000 + (FAV_MAX + REC_MAX) * 48];
 
     SDL_snprintf(text, sizeof(text), "version = \"%s\"\nby = \"" PRODUCT_VERSION "\"\nchannel = \"%s\"\n", installedVersion,
                  betaChannel ? "beta" : "stable");
+    if (installedShown[0]) {
+        SDL_snprintf(text + strlen(text), sizeof(text) - strlen(text), "shown = \"%s\"\n", installedShown);
+    }
     if (setupSaved != STEP_NONE) {
         SDL_snprintf(text + strlen(text), sizeof(text) - strlen(text), "setup = %d\n", setupSaved);
     }
@@ -1913,6 +1919,7 @@ static bool Install_Finish(void) {
     }
     if (jobKind != JOB_INSTALL || !Path_IsFile(path)) {
         SDL_strlcpy(installedVersion, jobVersion, sizeof(installedVersion));
+        SDL_strlcpy(installedShown, SDL_strcmp(jobVersion, latestVersion) ? "" : latestShown, sizeof(installedShown));
         Settings_Write(root);
     }
     SDL_snprintf(path, sizeof(path), "%s" SELF_NAME, root);
@@ -2333,7 +2340,7 @@ static bool Join_Ready(void) {
 }
 
 static void Update_Auto(void) {
-    if (!autoUpdateOn || autoTried || SDL_GetAtomicInt(&checkState) != CHECK_DONE || !updateAvailable || !packLatest.url[0] || !gameFound || install.active ||
+    if ((!autoUpdateOn && !updateForced) || autoTried || SDL_GetAtomicInt(&checkState) != CHECK_DONE || !updateAvailable || !packLatest.url[0] || !gameFound || install.active ||
         setup.step != STEP_NONE || install.done || SDL_GetAtomicInt(&jobRun) == RUN_BUSY || Game_Open()) {
         return;
     }
@@ -2374,6 +2381,7 @@ static bool Check_Again(void) {
     Notes_Publish();
     autoTried = false;
     updateAvailable = false;
+    updateForced = false;
     checkAt = SDL_GetTicks();
     SDL_SetAtomicInt(&checkState, CHECK_RUNNING);
     SDL_SetAtomicInt(&checkAlive, 1);

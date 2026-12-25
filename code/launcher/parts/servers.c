@@ -1013,7 +1013,10 @@ static float Hub_ServersView(float y) {
         SDL_snprintf(line, sizeof(line), T(TXT_SRV_HIDDEN), hidden);
     }
     if (Srv_NeedVersion(need, sizeof(need))) {
-        SDL_snprintf(outdated, sizeof(outdated), T(TXT_SRV_OUTDATED), Version_Shown(installedVersion), Version_Shown(need));
+        bool same = !SDL_strcmp(Version_Shown(installedVersion), Version_Shown(need));
+
+        SDL_snprintf(outdated, sizeof(outdated), T(TXT_SRV_OUTDATED), same ? installedVersion : Version_Shown(installedVersion),
+                     same ? need : Version_Shown(need));
         body = Hub_Empty(0.0f, 0.0f, w, outdated, false);
         Hub_Card(y, HUB_PAD * 2.0f + body, NULL, NULL);
         Hub_Empty(HUB_IN, y + 8.0f, HUB_CW, outdated, true);

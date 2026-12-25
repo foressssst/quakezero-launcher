@@ -1,27 +1,33 @@
-static bool Version_Parts(const char* s, long parts[4]) {
-    int i;
+static bool Version_Parts(const char* s, long parts[5]) {
+    static const char* const stages[] = {"-beta-", "-preview-"};
+    int i, k;
 
-    parts[0] = parts[1] = parts[2] = 0;
-    parts[3] = LONG_MAX;
+    parts[0] = parts[1] = parts[2] = parts[4] = 0;
+    parts[3] = 2;
     for (i = 0; i < 3 && *s >= '0' && *s <= '9'; i++) {
         parts[i] = strtol(s, (char**)&s, 10);
         if (*s == '.' && i < 2) {
             s++;
         }
     }
-    if (i && !strncmp(s, "-preview-", 9) && s[9] >= '0' && s[9] <= '9') {
-        parts[3] = strtol(s + 9, (char**)&s, 10);
+    for (k = 0; i && k < 2; k++) {
+        size_t n = strlen(stages[k]);
+
+        if (!strncmp(s, stages[k], n) && s[n] >= '0' && s[n] <= '9') {
+            parts[3] = k;
+            parts[4] = strtol(s + n, (char**)&s, 10);
+        }
     }
     return i && !*s;
 }
 
 static int Version_Compare(const char* a, const char* b) {
-    long x[4], y[4];
+    long x[5], y[5];
     int i;
 
     Version_Parts(a, x);
     Version_Parts(b, y);
-    for (i = 0; i < 4; i++) {
+    for (i = 0; i < 5; i++) {
         if (x[i] != y[i]) {
             return x[i] < y[i] ? -1 : 1;
         }
@@ -30,6 +36,12 @@ static int Version_Compare(const char* a, const char* b) {
 }
 
 static const char* Version_Shown(const char* version) {
+    if (installedShown[0] && !SDL_strcmp(version, installedVersion)) {
+        return installedShown;
+    }
+    if (latestShown[0] && !SDL_strcmp(version, latestVersion)) {
+        return latestShown;
+    }
     return SDL_strcmp(version, "4.0.1") ? version : "4.0.0 Hotfix";
 }
 
@@ -989,7 +1001,7 @@ static bool Http_File(const char* address, const char* path, char* hashHex) {
 
 static bool Release_Tag(const char* json, char* tag, int size) {
     const char* p = Json_Value(json, "\"tag_name\"");
-    long parts[4];
+    long parts[5];
     int n;
 
     tag[0] = '\0';
@@ -1006,68 +1018,99 @@ static bool Release_Tag(const char* json, char* tag, int size) {
     return n && p[n] == '"' && Version_Parts(tag[0] == 'v' ? tag + 1 : tag, parts);
 }
 
-static bool Files_Find(pack_t* pack) {
-    char url[256], text[2048], sig[256];
-    const char* p = text;
+static void Files_Line(const char* line, const char* key, char* out, size_t size) {
+    size_t n = strlen(key), i;
+
+    if (strncmp(line, key, n)) {
+        return;
+    }
+    line += n;
+    for (i = 0; line[i] && line[i] != '\n' && line[i] != '\r'; i++) {
+        if (i >= size - 1 || (!SDL_isalnum((unsigned char)line[i]) && line[i] != '.' && line[i] != '-' && line[i] != ' ')) {
+            out[0] = '\0';
+            return;
+        }
+        out[i] = line[i];
+    }
+    out[i] = '\0';
+}
+
+static bool Files_Read(const char* text, pack_t* pack) {
+    const char* p;
     char* end;
     size_t n = strlen(PACKAGE);
+    long parts[5];
+    bool found = false;
     int i;
+
+    for (p = text; p && *p; p = strchr(p, '\n') ? strchr(p, '\n') + 1 : NULL) {
+        Files_Line(p, "#name ", pack->name, sizeof(pack->name));
+        Files_Line(p, "#minimum ", pack->minimum, sizeof(pack->minimum));
+        if (found || strncmp(p, PACKAGE, n) || p[n] != ' ') {
+            continue;
+        }
+        pack->size = (Sint64)SDL_strtoll(p + n + 1, &end, 10);
+        while (*end == ' ') {
+            end++;
+        }
+        for (i = 0; i < 64 && SDL_isxdigit((unsigned char)end[i]); i++) {
+            pack->hash[i] = (char)SDL_tolower((unsigned char)end[i]);
+        }
+        pack->hash[i] = '\0';
+        if (i != 64 || pack->size <= 0) {
+            pack->hash[0] = '\0';
+            return false;
+        }
+        found = true;
+    }
+    if (!Version_Parts(pack->minimum, parts)) {
+        pack->minimum[0] = '\0';
+    }
+    return found;
+}
+
+static bool Files_Find(pack_t* pack) {
+    char url[256], text[2048], sig[256];
 
     if (!FILES_ROOT[0]) {
         return false;
     }
-    SDL_snprintf(url, sizeof(url), FILES_ROOT "v%s/files.txt", pack->version);
+    SDL_snprintf(url, sizeof(url), FILES_ROOT "%s/files.txt", pack->dir);
     if (!Http_Get(url, text, sizeof(text))) {
         return false;
     }
-    SDL_snprintf(url, sizeof(url), FILES_ROOT "v%s/files.txt.sig", pack->version);
+    SDL_snprintf(url, sizeof(url), FILES_ROOT "%s/files.txt.sig", pack->dir);
     if (!Http_Get(url, sig, sizeof(sig))) {
         pack->unsignedYet = true;
         return false;
     }
-    if (!Files_Check(pack->version, text, sig)) {
+    if (!Files_Check(pack->version, text, sig) || !Files_Read(text, pack)) {
         return false;
     }
-    while (p && *p) {
-        if (!strncmp(p, PACKAGE, n) && p[n] == ' ') {
-            pack->size = (Sint64)SDL_strtoll(p + n + 1, &end, 10);
-            while (*end == ' ') {
-                end++;
-            }
-            for (i = 0; i < 64 && SDL_isxdigit((unsigned char)end[i]); i++) {
-                pack->hash[i] = (char)SDL_tolower((unsigned char)end[i]);
-            }
-            pack->hash[i] = '\0';
-            if (i != 64 || pack->size <= 0) {
-                pack->hash[0] = '\0';
-                return false;
-            }
-            SDL_snprintf(pack->url, sizeof(pack->url), FILES_ROOT "v%s/" PACKAGE, pack->version);
-            return true;
-        }
-        p = strchr(p, '\n');
-        if (p) {
-            p++;
-        }
-    }
-    return false;
+    SDL_snprintf(pack->url, sizeof(pack->url), FILES_ROOT "%s/" PACKAGE, pack->dir);
+    return true;
+}
+
+static bool Package_Mirror(const char* version, pack_t* pack) {
+    SDL_zerop(pack);
+    SDL_strlcpy(pack->version, version, sizeof(pack->version));
+    SDL_snprintf(pack->dir, sizeof(pack->dir), "v%s", version);
+    return Files_Find(pack);
 }
 
 static bool Package_Find(const char* json, pack_t* pack) {
     char tag[32];
 
-    memset(pack, 0, sizeof(*pack));
-    if (!Release_Tag(json, tag, sizeof(tag))) {
-        return false;
-    }
-    SDL_strlcpy(pack->version, tag[0] == 'v' ? tag + 1 : tag, sizeof(pack->version));
-    return Files_Find(pack);
+    SDL_zerop(pack);
+    return Release_Tag(json, tag, sizeof(tag)) && Package_Mirror(tag[0] == 'v' ? tag + 1 : tag, pack);
 }
 
-static bool Package_Mirror(const char* version, pack_t* pack) {
-    memset(pack, 0, sizeof(*pack));
-    SDL_strlcpy(pack->version, version, sizeof(pack->version));
-    return Files_Find(pack);
+static bool Update_Order(const pack_t* pack, const char* installed, bool previews, bool* force) {
+    int order = Version_Compare(pack->version, installed);
+    bool back = !previews && SDL_strstr(installed, "-preview-");
+
+    *force = !pack->unsignedYet && pack->url[0] && order > 0 && pack->minimum[0] && Version_Compare(installed, pack->minimum) < 0;
+    return !pack->unsignedYet && (order > 0 || (order < 0 && back && pack->url[0]));
 }
 
 static void Notes_Fetch(const char* json) {
@@ -1143,7 +1186,6 @@ static bool Release_Fetch(char* out, int size) {
 
 static int SDLCALL Check_Thread(void* unused) {
     char season[64];
-    int order;
 
     (void)unused;
     if (Http_Get(FILES_ROOT "launcher/temporada.txt", season, sizeof(season))) {
@@ -1157,9 +1199,8 @@ static int SDLCALL Check_Thread(void* unused) {
     SDL_strlcpy(latestVersion, latestTag[0] == 'v' ? latestTag + 1 : latestTag, sizeof(latestVersion));
     Json_Text(Json_Value(httpText, "\"body\""), latestNotes, sizeof(latestNotes));
     Package_Find(httpText, &packLatest);
-    order = Version_Compare(latestVersion, installedVersion);
-    updateAvailable = !packLatest.unsignedYet &&
-                      (order > 0 || (order < 0 && !betaChannel && packLatest.url[0] && strstr(installedVersion, "-preview-")));
+    SDL_strlcpy(latestShown, packLatest.name, sizeof(latestShown));
+    updateAvailable = Update_Order(&packLatest, installedVersion, betaChannel, &updateForced);
 #ifdef LAUNCHER_SHOT
     Notes_Fetch(httpText);
     SDL_SetAtomicInt(&notesReady, 1);

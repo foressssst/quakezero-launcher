@@ -1,3 +1,14 @@
+static bool Update_Quiet(void) {
+    return updateForced && latestShown[0] && !SDL_strcmp(latestShown, Version_Shown(installedVersion));
+}
+
+static void Check_Settle(void) {
+    if (SDL_GetAtomicInt(&checkState) == CHECK_DONE && latestShown[0] && !SDL_strcmp(installedVersion, latestVersion) && SDL_strcmp(installedShown, latestShown)) {
+        SDL_strlcpy(installedShown, latestShown, sizeof(installedShown));
+        Settings_Save();
+    }
+}
+
 static float Scale_Pick(void) {
     SDL_DisplayID display = SDL_GetPrimaryDisplay();
     float scale = SDL_GetDisplayContentScale(display);
@@ -689,7 +700,10 @@ int main(int argc, char** argv) {
                 Toast(T(TXT_UPTODATE));
             }
         }
-        if (lastState == CHECK_RUNNING && SDL_GetAtomicInt(&checkState) == CHECK_DONE && updateAvailable &&
+        if (lastState == CHECK_RUNNING && SDL_GetAtomicInt(&checkState) != CHECK_RUNNING) {
+            Check_Settle();
+        }
+        if (lastState == CHECK_RUNNING && SDL_GetAtomicInt(&checkState) == CHECK_DONE && updateAvailable && !Update_Quiet() &&
             SDL_strcmp(toldVersion, latestVersion) && Game_Open()) {
             char told[160];
 
