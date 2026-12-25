@@ -1039,13 +1039,11 @@ static bool Files_Read(const char* text, pack_t* pack) {
     const char* p;
     char* end;
     size_t n = strlen(PACKAGE);
-    long parts[5];
     bool found = false;
     int i;
 
     for (p = text; p && *p; p = strchr(p, '\n') ? strchr(p, '\n') + 1 : NULL) {
         Files_Line(p, "#name ", pack->name, sizeof(pack->name));
-        Files_Line(p, "#minimum ", pack->minimum, sizeof(pack->minimum));
         if (found || strncmp(p, PACKAGE, n) || p[n] != ' ') {
             continue;
         }
@@ -1062,9 +1060,6 @@ static bool Files_Read(const char* text, pack_t* pack) {
             return false;
         }
         found = true;
-    }
-    if (!Version_Parts(pack->minimum, parts)) {
-        pack->minimum[0] = '\0';
     }
     return found;
 }
@@ -1105,11 +1100,10 @@ static bool Package_Find(const char* json, pack_t* pack) {
     return Release_Tag(json, tag, sizeof(tag)) && Package_Mirror(tag[0] == 'v' ? tag + 1 : tag, pack);
 }
 
-static bool Update_Order(const pack_t* pack, const char* installed, bool previews, bool beta, bool* force) {
+static bool Update_Order(const pack_t* pack, const char* installed, bool previews, bool beta) {
     int order = Version_Compare(pack->version, installed);
     bool back = (!previews && SDL_strstr(installed, "-preview-")) || (!beta && SDL_strstr(installed, "-beta-"));
 
-    *force = !pack->unsignedYet && pack->url[0] && order > 0 && pack->minimum[0] && Version_Compare(installed, pack->minimum) < 0;
     return !pack->unsignedYet && (order > 0 || (order < 0 && back && pack->url[0]));
 }
 
@@ -1283,7 +1277,7 @@ static int SDLCALL Check_Thread(void* unused) {
         latestNotes[0] = '\0';
     }
     SDL_strlcpy(latestShown, packLatest.name, sizeof(latestShown));
-    updateAvailable = Update_Order(&packLatest, installedVersion, betaChannel, checkCode[0] && !betaOver, &updateForced);
+    updateAvailable = Update_Order(&packLatest, installedVersion, betaChannel, checkCode[0] && !betaOver);
 #ifdef LAUNCHER_SHOT
     Notes_Fetch(httpText);
     SDL_SetAtomicInt(&notesReady, 1);

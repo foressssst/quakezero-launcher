@@ -1,7 +1,3 @@
-static bool Update_Quiet(void) {
-    return updateForced && latestShown[0] && !SDL_strcmp(latestShown, Version_Shown(installedVersion));
-}
-
 static void Check_Settle(void) {
     bool done = SDL_GetAtomicInt(&checkState) == CHECK_DONE;
 
@@ -714,12 +710,12 @@ int main(int argc, char** argv) {
         if (lastState == CHECK_RUNNING && SDL_GetAtomicInt(&checkState) != CHECK_RUNNING) {
             Check_Settle();
         }
-        if (lastState == CHECK_RUNNING && SDL_GetAtomicInt(&checkState) == CHECK_DONE && updateAvailable && !Update_Quiet() &&
+        if (lastState == CHECK_RUNNING && SDL_GetAtomicInt(&checkState) == CHECK_DONE && updateAvailable &&
             SDL_strcmp(toldVersion, latestVersion) && Game_Open()) {
             char told[160];
 
             SDL_strlcpy(toldVersion, latestVersion, sizeof(toldVersion));
-            SDL_snprintf(told, sizeof(told), T(SDL_strstr(latestVersion, "-preview-") ? TXT_NEW_VERSION_BETA : TXT_NEW_VERSION),
+            SDL_snprintf(told, sizeof(told), T(!autoUpdateOn ? TXT_NEW_VERSION_OFF : SDL_strstr(latestVersion, "-preview-") ? TXT_NEW_VERSION_BETA : TXT_NEW_VERSION),
                          Version_Shown(latestVersion));
             Toast(told);
         }

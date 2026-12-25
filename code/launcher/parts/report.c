@@ -198,7 +198,7 @@ static void Report_Datos(reportBuf_t* b) {
         }
     }
     if (reportChecks[REPORT_VERSIONS]) {
-        Report_Json(b, "version", installedVersion);
+        Report_Json(b, "version", Version_Shown(installedVersion));
         Report_Json(b, "launcher", PRODUCT_VERSION);
         Report_Json(b, "canal", betaChannel ? "beta" : "stable");
         Report_Json(b, "renderer", Renderer_Vulkan() ? "vulkan" : "opengl");

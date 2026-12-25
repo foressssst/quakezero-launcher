@@ -828,18 +828,54 @@ static bool Status_Shown(void) {
     return gameFound && !install.active && setup.step == STEP_NONE && !Update_Busy() && !steamLaunch;
 }
 
-static void Draw_Status(float x, float mid, float align) {
-    int state = SDL_GetAtomicInt(&checkState);
-    const char* text;
+static float Para_Height(int font, float width, float lineH, const char* text);
 
-    if (!Status_Shown() || (state == CHECK_DONE && updateAvailable)) {
-        return;
-    }
-    text = T(state == CHECK_RUNNING ? TXT_CHECKING : state == CHECK_FAILED ? TXT_CHECK_FAILED : TXT_UPTODATE);
-    Draw_Text(FONT_SMALL, x - Text_Width(FONT_SMALL, text, -1) * align, Text_Mid(FONT_SMALL, mid), COL_W85, text, -1);
+static void Draw_Switch(float x, float mid, bool on, float fade) {
+    float y = mid - SWITCH_H * 0.5f, knob = SWITCH_H - 6.0f;
+
+    Draw_Round(x, y, SWITCH_W, SWITCH_H, SWITCH_H * 0.5f, Col_Alpha(COL_WHITE, on ? fade : 0.20f * fade));
+    Draw_Round(on ? x + SWITCH_W - knob - 3.0f : x + 3.0f, y + 3.0f, knob, knob, knob * 0.5f, Col_Alpha(on ? COL_INK : COL_W70, fade));
 }
 
-static float Para_Height(int font, float width, float lineH, const char* text);
+static void Draw_AutoTip(float x, float bottom, float open) {
+    const char* text = T(TXT_AUTO_TIP);
+    float h = Para_Height(FONT_BODY, AUTO_TIP_W - 36.0f, 22.0f, text) + 28.0f, keep = slideFade;
+
+    if (open <= 0.0f) {
+        return;
+    }
+    slideFade *= open;
+    Draw_Round(x, bottom - h, AUTO_TIP_W, h, ROW_R, COL_P1);
+    Draw_RoundLine(x, bottom - h, AUTO_TIP_W, h, ROW_R, COL_LINE);
+    Draw_Para(FONT_BODY, x + 18.0f, bottom - h + 14.0f, AUTO_TIP_W - 36.0f, 22.0f, COL_W85, text);
+    slideFade = keep;
+}
+
+static void Draw_Status(float center, float mid) {
+    int state = SDL_GetAtomicInt(&checkState);
+    const char* label = T(TXT_AUTO_UPDATE);
+    const char* text = state == CHECK_RUNNING ? T(TXT_CHECKING) : state == CHECK_FAILED ? T(TXT_CHECK_FAILED) : Version_Shown(installedVersion);
+    float tw = Text_Width(FONT_SMALL, text, -1), lw = Text_Width(FONT_SMALL, label, -1), w = tw + 25.0f + lw + 10.0f + SWITCH_W;
+    float hot = heat[BTN_AUTO], x;
+
+    Button_Set(BTN_AUTO, 0.0f, 0.0f, 0.0f, 0.0f, false);
+    if (!Status_Shown()) {
+        return;
+    }
+    if (w > AUTO_ROOM) {
+        Draw_Text(FONT_SMALL, center - tw * 0.5f, Text_Mid(FONT_SMALL, mid), COL_W85, text, -1);
+        return;
+    }
+    x = center - w * 0.5f;
+    Draw_Text(FONT_SMALL, x, Text_Mid(FONT_SMALL, mid), COL_W85, text, -1);
+    x += tw + 11.0f;
+    Draw_Round(x, mid - 1.5f, 3.0f, 3.0f, 1.5f, COL_W70);
+    x += 14.0f;
+    Button_Set(BTN_AUTO, x - 8.0f, mid - 15.0f, lw + SWITCH_W + 26.0f, 30.0f, true);
+    Draw_Text(FONT_SMALL, x, Text_Mid(FONT_SMALL, mid), Col_Mix(COL_W85, COL_WHITE, hot), label, -1);
+    Draw_Switch(x + lw + 10.0f, mid, autoUpdateOn, 1.0f);
+    Draw_AutoTip(center - AUTO_TIP_W * 0.5f, mid - 22.0f, SDL_clamp((hot - 0.5f) * 2.0f, 0.0f, 1.0f));
+}
 
 static float Notice_Para(float x, float y, float width, Uint32 dot, Uint32 ink, const char* text, bool draw) {
     if (draw) {
@@ -890,7 +926,8 @@ static float Draw_Notices(float x, float y, float width, bool draw) {
     if (crashAt && !Game_Open()) {
         y += Notice_Pill(BTN_CRASH, x, y, T(TXT_CRASH_NOTICE), T(TXT_CRASH_REPORT), draw);
     } else if (fresh && Game_Open()) {
-        SDL_snprintf(line, sizeof(line), T(beta ? TXT_UPDATE_ON_CLOSE_BETA : TXT_UPDATE_ON_CLOSE), Version_Shown(latestVersion));
+        SDL_snprintf(line, sizeof(line), T(!autoUpdateOn ? TXT_NEW_VERSION_OFF : beta ? TXT_UPDATE_ON_CLOSE_BETA : TXT_UPDATE_ON_CLOSE),
+                     Version_Shown(latestVersion));
         y += Notice_Para(x, y, width, COL_DOT, COL_W85, line, draw);
     } else if (fresh) {
         SDL_snprintf(line, sizeof(line), T(beta ? TXT_PATCH_OUT_BETA : TXT_PATCH_OUT), Version_Shown(latestVersion));
@@ -1371,8 +1408,7 @@ static void Option_Row(int i, float x, float y, float open, bool armed) {
                                           TXT_DEMOS_OPEN, TXT_QL_NAME
 #endif
     };
-    const float sw = 30.0f, sh = 18.0f;
-    float mid = y + Menu_Drop(open) + OPTS_ROW * 0.5f, hot = heat[BTN_MENU_0 + i], sx = x + OPTS_COL - 14.0f - sw, sy = mid - sh * 0.5f;
+    float mid = y + Menu_Drop(open) + OPTS_ROW * 0.5f, hot = heat[BTN_MENU_0 + i];
     bool on = Option_On(i);
 
     Button_Set(BTN_MENU_0 + i, x, y, OPTS_COL, OPTS_ROW, optsOpen);
@@ -1382,8 +1418,7 @@ static void Option_Row(int i, float x, float y, float open, bool armed) {
     Menu_Item(&buttons[BTN_MENU_0 + i], hot, false, open);
     Draw_Text(FONT_TEXT, x + 14.0f, Text_Mid(FONT_TEXT, mid), Col_Alpha(on || armed ? COL_WHITE : Col_Mix(COL_W85, COL_WHITE, hot), open), T(armed ? TXT_SETUP_CONFIRM : labels[i]), -1);
     if (i >= OPTS_TOGGLES) {
-        Draw_Round(sx, sy, sw, sh, sh * 0.5f, Col_Alpha(on ? COL_WHITE : COL_P4, open));
-        Draw_Round(on ? sx + sw - sh + 3.0f : sx + 3.0f, sy + 3.0f, sh - 6.0f, sh - 6.0f, (sh - 6.0f) * 0.5f, Col_Alpha(on ? COL_INK : COL_W70, open));
+        Draw_Switch(x + OPTS_COL - 14.0f - SWITCH_W, mid, on, open);
     }
 }
 

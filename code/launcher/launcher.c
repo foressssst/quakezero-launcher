@@ -153,6 +153,10 @@
 #define CMD_SIDE 236.0f
 #define CMD_CAT 40.0f
 #define CMD_LINE 22.0f
+#define AUTO_ROOM 404.0f
+#define AUTO_TIP_W 404.0f
+#define SWITCH_W 30.0f
+#define SWITCH_H 18.0f
 #define FIND_H 44.0f
 #define CHIP_H 30.0f
 #define SEG_H 40.0f
@@ -471,6 +475,7 @@ enum {
     BTN_CRASH,
     BTN_SERVERS,
     BTN_FRONT_JOIN,
+    BTN_AUTO,
     BTN_FRONT_INFO,
     BTN_NEWS,
     BTN_REND_0,
@@ -658,7 +663,6 @@ typedef struct {
     char version[32];
     char dir[64];
     char name[32];
-    char minimum[32];
     char url[512];
     char hash[65];
     Sint64 size;
@@ -958,7 +962,6 @@ static char betaDir[64];
 static bool betaFound;
 static bool betaOver;
 static bool betaAsked;
-static bool updateForced;
 static bool updateAvailable;
 static char latestNotes[NOTES_MAX];
 static char langNotes[LANG_COUNT][NOTES_MAX];

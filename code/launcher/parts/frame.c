@@ -447,8 +447,7 @@ static void Option_Pick(int i) {
             optsOpen = true;
             break;
         case 7:
-            autoUpdateOn = !autoUpdateOn;
-            Settings_Save();
+            Auto_Set(!autoUpdateOn);
             optsOpen = true;
             break;
         case 8:
@@ -718,6 +717,9 @@ static bool Button_Press(int index) {
             break;
         case BTN_UPDATE:
             Update_Start();
+            break;
+        case BTN_AUTO:
+            Auto_Set(!autoUpdateOn);
             break;
         case BTN_CRASH:
             Report_Open();

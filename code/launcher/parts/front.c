@@ -398,7 +398,7 @@ static void Front_Cover(void) {
 
     Front_Play((UI_W - w) * 0.5f, y, w);
     Draw_Renderer((UI_W - used) * 0.5f, y + PLAY_H + 16.0f, 32.0f);
-    Draw_Status(UI_W * 0.5f, y + PLAY_H + (used > 0.0f ? 72.0f : 28.0f), 0.5f);
+    Draw_Status(UI_W * 0.5f, y + PLAY_H + (used > 0.0f ? 72.0f : 28.0f));
     Front_Tell(COL_LEFT, y, side, 3, UI_H);
     Front_Head(right - side, y + 9.0f, right);
     for (i = 0; i < SDL_min(sideCount, 3); i++) {

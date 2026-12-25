@@ -2344,8 +2344,13 @@ static bool Join_Ready(void) {
     return gameProcess ? joinPath[0] != '\0' : Game_Open() || Play_Ready();
 }
 
+static void Auto_Set(bool on) {
+    autoUpdateOn = on;
+    Settings_Save();
+}
+
 static void Update_Auto(void) {
-    if ((!autoUpdateOn && !updateForced) || autoTried || SDL_GetAtomicInt(&checkState) != CHECK_DONE || !updateAvailable || !packLatest.url[0] || !gameFound || install.active ||
+    if (!autoUpdateOn || autoTried || SDL_GetAtomicInt(&checkState) != CHECK_DONE || !updateAvailable || !packLatest.url[0] || !gameFound || install.active ||
         setup.step != STEP_NONE || install.done || SDL_GetAtomicInt(&jobRun) == RUN_BUSY || Game_Open()) {
         return;
     }
@@ -2386,7 +2391,6 @@ static bool Check_Again(void) {
     Notes_Publish();
     autoTried = false;
     updateAvailable = false;
-    updateForced = false;
     SDL_strlcpy(checkCode, betaCode, sizeof(checkCode));
     checkAt = SDL_GetTicks();
     SDL_SetAtomicInt(&checkState, CHECK_RUNNING);
