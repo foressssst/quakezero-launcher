@@ -28,7 +28,7 @@ static bool Season_On(void) {
     if (!SDL_GetCurrentTime(&now) || !SDL_TimeToDateTime(now - (SDL_Time)3 * 3600 * SDL_NS_PER_SECOND, &date, false)) {
         return false;
     }
-    return date.month == 12 && date.day >= 13 && date.day <= 28;
+    return date.month == 12 && date.day >= 13 && date.day <= 25;
 }
 
 static bool Snow_Wanted(void) {
