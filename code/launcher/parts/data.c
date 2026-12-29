@@ -314,7 +314,8 @@ static void Live_Identity(player_t* list, int n) {
 
 enum { HUB_PROFILE, HUB_MATCHES, HUB_RANKING, HUB_SERVERS, HUB_MATCH, HUB_DEMOS, HUB_CLANS, HUB_CLAN, HUB_COMMANDS, HUB_NEWS, HUB_VIEWS };
 enum { WHY_NONE, WHY_PLACEMENT, WHY_INACTIVE, WHY_BANNED };
-enum { HIT_NONE, HIT_MATCH, HIT_PLAYER, HIT_SERVER, HIT_SERVER_JOIN, HIT_DEMO_PLAY, HIT_DEMO_GET, HIT_LOCAL_PLAY, HIT_CLAN, HIT_SERVER_FAV, HIT_SERVER_UP, HIT_SERVER_DOWN, HIT_DAY, HIT_COMMAND, HIT_SORT };
+enum { HIT_NONE, HIT_MATCH, HIT_PLAYER, HIT_SERVER, HIT_SERVER_JOIN, HIT_DEMO_PLAY, HIT_DEMO_GET, HIT_LOCAL_PLAY, HIT_CLAN, HIT_SERVER_FAV, HIT_SERVER_UP, HIT_SERVER_DOWN, HIT_DAY, HIT_COMMAND, HIT_SORT, HIT_LINK };
+enum { ROLE_FOUNDER = 1, ROLE_DEV = 2, ROLE_ADMIN = 4, ROLE_MOD = 8 };
 enum { SUB_SUMMARY, SUB_WEAPONS, SUB_MEDALS, SUB_FLAGS };
 
 typedef struct {
@@ -333,8 +334,9 @@ typedef struct {
     int status;
     char steamId[24], raw[128], avatar[200], banner[200], flag[200], clanName[96], title[128], country[4];
     char bio[600];
+    char badge[HUB_BADGES][160], link[2][128];
     Uint32 titleColor;
-    int hue, sinceMonth, sinceYear;
+    int hue, sinceMonth, sinceYear, roles, badges, coverX, coverY;
     bool clan, registered;
     rates_t rates;
 } hubPlayer_t;
@@ -386,7 +388,7 @@ typedef struct {
 
 typedef struct {
     char steamId[24], raw[96], avatar[200], clanPic[200], country[4], clanTag[24], banner[200];
-    int rating, games, winRate, rank, lastAlive, clutches;
+    int rating, games, winRate, rank, lastAlive, clutches, counted;
     float kd;
     bool inactive, clan, haveWin, haveLast, haveClutch;
 } hubRank_t;
@@ -590,12 +592,13 @@ static int hubDemoMode, hubDemoPage = 1;
 static char hubDemoWho[24];
 static Uint64 localAt;
 static bool hubDemoLocal = true;
-static float hubHeat, hubGoal[HUB_VIEWS], hubView[HUB_VIEWS], hubMost[HUB_VIEWS], hubPull[HUB_VIEWS], hubSwap = 1.0f, hubHue;
+static bool hubClub;
+static float hubHeat, hubGoal[HUB_VIEWS], hubView[HUB_VIEWS], hubMost[HUB_VIEWS], hubPull[HUB_VIEWS], hubSwap = 1.0f, hubHue = 1.0f;
 static float hubBarTop, hubBarTrack, hubBarThumb, hubBarGrab;
 static int hubBarView = -1;
 static int hubShown = -1;
-static Uint32 hubHueBody = COL_P1;
-static Uint32 hubHueStrip = COL_P2;
+static Uint32 hubHueBody = COL_P1, hubWasBody = COL_P1;
+static Uint32 hubHueStrip = COL_P2, hubWasStrip = COL_P2;
 static char hubWho[24], hubMatchId[48];
 static hubHit_t hubHits[HUB_ROWS];
 static tone_t tone;
@@ -871,6 +874,29 @@ static void Hub_LoadRates(const char* key, void* out) {
     }
 }
 
+static void Player_Honors(const char* text, hubPlayer_t* pl) {
+    static const char* const roles[4] = {"\"founder\"", "\"dev\"", "\"admin\"", "\"mod\""};
+    char item[1024], value[200];
+    const char *p, *end;
+    int i;
+
+    p = Json_Array(text, "\"roles\"", &end);
+    for (i = 0; p && i < 4; i++) {
+        const char* found = SDL_strstr(p, roles[i]);
+
+        pl->roles |= found && found < end ? 1 << i : 0;
+    }
+    p = Json_Array(text, "\"badges\"", &end);
+    while (pl->badges < HUB_BADGES && (p = Json_Item(p, end, item, sizeof(item))) != NULL) {
+        Json_Text(Json_Value(item, "\"imageUrl\""), value, sizeof(value));
+        if (value[0] == '/' && SDL_strlen(value) < sizeof(pl->badge[0])) {
+            SDL_strlcpy(pl->badge[pl->badges++], value, sizeof(pl->badge[0]));
+        }
+    }
+    pl->coverX = SDL_clamp(Json_Int(text, "\"bannerOffsetX\"", NULL), -2000, 2000);
+    pl->coverY = SDL_clamp(Json_Int(text, "\"bannerOffsetY\"", NULL), -2000, 2000);
+}
+
 static void Hub_LoadPlayer(const char* key, void* out) {
     hubPlayer_t* pl = out;
     char url[256], sub[2048], value[256];
@@ -891,6 +917,7 @@ static void Hub_LoadPlayer(const char* key, void* out) {
         free(text);
         return;
     }
+    Player_Honors(text, pl);
     Json_Cut(text, "\"clan\"", sub, sizeof(sub));
     pl->clan = sub[0] != '\0';
     if (pl->clan) {
@@ -908,6 +935,8 @@ static void Hub_LoadPlayer(const char* key, void* out) {
     Json_Cut(text, "\"profileExtras\"", sub, sizeof(sub));
     if (sub[0]) {
         Json_Text(Json_Value(sub, "\"bio\""), pl->bio, sizeof(pl->bio));
+        Json_Text(Json_Value(sub, "\"youtube\""), pl->link[0], sizeof(pl->link[0]));
+        Json_Text(Json_Value(sub, "\"twitch\""), pl->link[1], sizeof(pl->link[1]));
     }
     Rates_Read(text, &pl->rates);
     Json_Text(Json_Value(text, "\"coloredName\""), pl->raw, sizeof(pl->raw));
@@ -1314,6 +1343,7 @@ static void Hub_LoadRanking(const char* key, void* out) {
         r->kd = Json_Number(item, "\"avgKD\"", &have);
         r->lastAlive = Json_Int(item, "\"ultimoEnPie\"", &r->haveLast);
         r->clutches = Json_Int(item, "\"clutches\"", &r->haveClutch);
+        r->counted = Json_Int(item, "\"partidasMedidas\"", NULL);
         Country_Code(item, r->country);
         Json_Text(Json_Value(item, "\"clanTag\""), raw, sizeof(raw));
         Server_Name(raw, r->clanTag, sizeof(r->clanTag));
@@ -2803,9 +2833,9 @@ static void Pic_Fetch(int i) {
         Flag_Copy(key + 2, n);
         return;
     }
-    if ((key[0] == 'c' || key[0] == 'B' || key[0] == 'R') && SDL_strncmp(key + 2, "https://", 8)) {
+    if ((key[0] == 'c' || key[0] == 'B' || key[0] == 'R' || key[0] == 't') && SDL_strncmp(key + 2, "https://", 8)) {
         Url_Escape(key + 2, escaped, sizeof(escaped));
-        SDL_snprintf(url, sizeof(url), CLAN_IMAGE "%s&w=%d&q=75", escaped, key[0] == 'c' ? 64 : key[0] == 'R' ? 640 : HUB_CW * uiScale > 1200.0f ? 1920 : 1200);
+        SDL_snprintf(url, sizeof(url), CLAN_IMAGE "%s&w=%d&q=75", escaped, key[0] == 'c' ? 64 : key[0] == 't' ? 256 : key[0] == 'R' ? 640 : HUB_CW * uiScale > 1200.0f ? 1920 : 1200);
     } else if (key[2] == '/') {
         SDL_snprintf(url, sizeof(url), SITE "%s", key + 2);
     } else {
@@ -2814,7 +2844,7 @@ static void Pic_Fetch(int i) {
     bytes.out = malloc(PIC_BYTES);
     bytes.size = PIC_BYTES;
     bytes.total = 0;
-    if (bytes.out && Http_Fetch(url, 5000, Bytes_Sink, &bytes) && bytes.total > 8) {
+    if (bytes.out && (Http_Fetch(url, 5000, Bytes_Sink, &bytes) || (bytes.total > PIC_BYTES / 2 && Gif_Is(bytes.out, bytes.total))) && bytes.total > 8) {
         n->data = bytes.out;
         n->size = bytes.total;
     } else {
@@ -2834,12 +2864,50 @@ static float Pic_Target(char kind) {
             return 560.0f;
         case 'i':
             return 56.0f;
+        case 't':
+            return BADGE_W;
         case 'c':
             return 44.0f;
         case 'z':
             return 16.0f;
         default:
             return TOP_FACE;
+    }
+}
+
+static bool Line_Dark(const unsigned char* p, int count, int step) {
+    int i;
+
+    for (i = 0; i < count; i++, p += step) {
+        if (p[0] > 10 || p[1] > 10 || p[2] > 10) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void Pic_Trim(picNew_t* n) {
+    unsigned char* px = n->rgba;
+    int x0 = 0, y0 = 0, x1 = n->w, y1 = n->h, y;
+
+    while (x0 < n->w / 3 && Line_Dark(px + x0 * 4, n->h, n->w * 4)) {
+        x0++;
+    }
+    while (x1 > n->w * 2 / 3 && Line_Dark(px + (x1 - 1) * 4, n->h, n->w * 4)) {
+        x1--;
+    }
+    while (y0 < n->h / 3 && Line_Dark(px + y0 * n->w * 4, n->w, 4)) {
+        y0++;
+    }
+    while (y1 > n->h * 2 / 3 && Line_Dark(px + (y1 - 1) * n->w * 4, n->w, 4)) {
+        y1--;
+    }
+    if (x0 || y0 || x1 < n->w || y1 < n->h) {
+        for (y = y0; y < y1; y++) {
+            SDL_memmove(px + (y - y0) * (x1 - x0) * 4, px + (y * n->w + x0) * 4, (size_t)(x1 - x0) * 4);
+        }
+        n->w = x1 - x0;
+        n->h = y1 - y0;
     }
 }
 
@@ -2850,6 +2918,11 @@ static void Pic_Decode(picNew_t* n) {
         n->rgba = Png_Rgba(d, n->size, &n->w, &n->h);
     } else if (n->size > 3 && d[0] == 0xFF && d[1] == 0xD8) {
         n->rgba = Jpeg_Rgba(d, n->size, 1, &n->w, &n->h);
+    } else if (Gif_Is(d, n->size)) {
+        n->rgba = Gif_Rgba(d, n->size, &n->w, &n->h);
+    }
+    if (n->rgba && n->key[0] == 't') {
+        Pic_Trim(n);
     }
     if (n->rgba) {
         Pixels_Shrink(n->rgba, &n->w, &n->h, Pic_Target(n->key[0]));

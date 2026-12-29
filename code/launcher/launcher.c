@@ -181,6 +181,10 @@
 #define SHOT_MAX 48
 #define THUMB_W 64.0f
 #define THUMB_R 8.0f
+#define HUB_BADGES 8
+#define HUB_RANK_LEAST 20
+#define BADGE_W 121.0f
+#define BADGE_H 57.0f
 #define SOFT_W 160
 #define SOFT_LIGHT 74
 #define SOFT_PEAK 180
@@ -207,6 +211,7 @@
 #define PIC_JOBS 32
 #define PIC_WORKERS 8
 #define PIC_BYTES 0x80000
+#define GIF_SIDE 4096
 #define TAKE_NS 1500000u
 #define SLOT_FRESH 300000u
 #define FLAG_SIDE 22.0f
@@ -440,6 +445,7 @@ enum {
     FONT_HUB_NAME,
     FONT_HUB_TITLE,
     FONT_HUB_DATA,
+    FONT_HUB_TAB,
     FONT_HUB_SEASON,
     FONT_HUB_SECTION,
     FONT_HUB_ASIDE,

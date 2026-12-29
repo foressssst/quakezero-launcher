@@ -250,13 +250,13 @@ static SDL_Surface* Font_Sheet(font_t* font, const stbtt_fontinfo* info, float p
 
 static const float fontSizes[FONT_COUNT] = {
     19.0f, 19.0f, 20.0f, 18.0f, 18.0f, 17.0f, 38.0f, 28.0f, 15.0f, 16.0f, 18.0f, 17.0f, 11.0f, 54.0f, 12.5f, 13.0f, 11.0f, 14.0f, 10.0f, 14.0f,
-    12.0f, 11.0f, 12.0f, 14.0f, 30.0f, 14.0f, 12.0f, 13.0f, 20.0f, 12.0f, 10.5f, 28.0f, 15.0f, 10.0f, 11.0f, 13.0f, 15.0f, 11.5f, 10.0f,
+    12.0f, 11.0f, 12.0f, 14.0f, 30.0f, 14.0f, 12.0f, 16.0f, 13.0f, 20.0f, 12.0f, 10.5f, 28.0f, 15.0f, 10.0f, 11.0f, 13.0f, 15.0f, 11.5f, 10.0f,
     26.0f, 14.0f, 14.0f, 12.0f, 10.0f, 12.0f, 13.0f, 14.875f, 14.875f, 11.0f, 13.0f, 15.5f, 15.5f, 68.0f, 40.0f
 };
 static const int fontFaces[FONT_COUNT] = {
     FACE_DISPLAY, FACE_DISPLAY, FACE_DISPLAY, FACE_BOLD, FACE_TEXT, FACE_TEXT, FACE_DISPLAY, FACE_DISPLAY, FACE_TEXT, FACE_BOLD,
     FACE_DISPLAY, FACE_DISPLAY, FACE_DISPLAY, FACE_DISPLAY, FACE_STRONG, FACE_STRONG, FACE_STRONG, FACE_REGULAR, FACE_MEDIUM, FACE_DISPLAY,
-    FACE_REGULAR, FACE_DISPLAY, FACE_DISPLAY, FACE_DISPLAY, FACE_STRONG, FACE_STRONG, FACE_DISPLAY, FACE_STRONG, FACE_DISPLAY,
+    FACE_REGULAR, FACE_DISPLAY, FACE_DISPLAY, FACE_DISPLAY, FACE_STRONG, FACE_STRONG, FACE_DISPLAY, FACE_STRONG, FACE_STRONG, FACE_DISPLAY,
     FACE_STRONG, FACE_STRONG, FACE_STRONG, FACE_TEXT, FACE_TEXT, FACE_STRONG, FACE_TEXT, FACE_STRONG, FACE_DISPLAY, FACE_MEDIUM,
     FACE_DISPLAY, FACE_TEXT, FACE_BOLD, FACE_DISPLAY, FACE_DISPLAY, FACE_TEXT, FACE_BOLD, FACE_REGULAR, FACE_DISPLAY, FACE_REGULAR,
     FACE_DISPLAY, FACE_TEXT, FACE_BOLD, FACE_STRONG, FACE_STRONG
@@ -854,6 +854,159 @@ static void Image_LoadHero(void) {
     }
 }
 
+static bool Gif_Is(const unsigned char* d, size_t size) {
+    return size > 13 && (!SDL_memcmp(d, "GIF87a", 6) || !SDL_memcmp(d, "GIF89a", 6));
+}
+
+static unsigned char* Gif_Frame(const unsigned char* d, size_t size, size_t at, const unsigned char* pal, int colors, int clear, int gw, int gh) {
+    static const int first[4] = {0, 4, 2, 1}, step[4] = {8, 8, 4, 2};
+    Uint16 prefix[4096];
+    Uint8 suffix[4096], stack[4097];
+    unsigned char* rgba;
+    int x, y, w, h, flags, low, width, next, last = -1, begin = 0, px = 0, py = 0, pass = 0, left, bits = 0, room = 0;
+    Uint32 hold = 0;
+
+    if (size - at < 11) {
+        return NULL;
+    }
+    x = d[at] | d[at + 1] << 8;
+    y = d[at + 2] | d[at + 3] << 8;
+    w = d[at + 4] | d[at + 5] << 8;
+    h = d[at + 6] | d[at + 7] << 8;
+    flags = d[at + 8];
+    at += 9;
+    if (flags & 0x80) {
+        colors = 2 << (flags & 7);
+        pal = d + at;
+        at += (size_t)colors * 3;
+    }
+    if (!pal || at >= size || w < 1 || h < 1 || x + w > gw || y + h > gh) {
+        return NULL;
+    }
+    low = d[at++];
+    rgba = low >= 2 && low <= 8 ? calloc((size_t)gw * gh, 4) : NULL;
+    if (!rgba) {
+        return NULL;
+    }
+    left = w * h;
+    width = low + 1;
+    next = (1 << low) + 2;
+    while (left > 0) {
+        int code, in, n = 0;
+
+        while (bits < width) {
+            if (!room) {
+                room = at < size ? d[at++] : 0;
+                if (!room) {
+                    free(rgba);
+                    return NULL;
+                }
+            }
+            if (at >= size) {
+                free(rgba);
+                return NULL;
+            }
+            hold |= (Uint32)d[at++] << bits;
+            bits += 8;
+            room--;
+        }
+        code = (int)(hold & ((1u << width) - 1));
+        hold >>= width;
+        bits -= width;
+        if (code == 1 << low) {
+            width = low + 1;
+            next = (1 << low) + 2;
+            last = -1;
+            continue;
+        }
+        if (code == (1 << low) + 1 || code > next || (last < 0 && code >= 1 << low) || (code == next && last < 0)) {
+            free(rgba);
+            return NULL;
+        }
+        in = code;
+        if (code == next) {
+            stack[n++] = (Uint8)begin;
+            code = last;
+        }
+        while (code >= 1 << low && n < 4096) {
+            stack[n++] = suffix[code];
+            code = prefix[code];
+        }
+        begin = code & 255;
+        stack[n++] = (Uint8)begin;
+        if (last >= 0 && next < 4096) {
+            prefix[next] = (Uint16)last;
+            suffix[next] = (Uint8)begin;
+            next++;
+            if (next == 1 << width && width < 12) {
+                width++;
+            }
+        }
+        last = in;
+        while (n > 0 && left > 0) {
+            int c = stack[--n];
+            unsigned char* p = rgba + ((size_t)(y + py) * gw + x + px) * 4;
+
+            if (c != clear && c < colors) {
+                p[0] = pal[c * 3];
+                p[1] = pal[c * 3 + 1];
+                p[2] = pal[c * 3 + 2];
+                p[3] = 255;
+            }
+            left--;
+            if (++px == w) {
+                px = 0;
+                py += flags & 0x40 ? step[pass] : 1;
+                while ((flags & 0x40) && py >= h && pass < 3) {
+                    py = first[++pass];
+                }
+                if (py >= h) {
+                    left = 0;
+                }
+            }
+        }
+    }
+    return rgba;
+}
+
+static unsigned char* Gif_Rgba(const unsigned char* d, size_t size, int* w, int* h) {
+    const unsigned char* pal = NULL;
+    size_t at = 13;
+    int colors = 0, clear = -1;
+
+    if (!Gif_Is(d, size)) {
+        return NULL;
+    }
+    *w = d[6] | d[7] << 8;
+    *h = d[8] | d[9] << 8;
+    if (*w < 1 || *h < 1 || *w > GIF_SIDE || *h > GIF_SIDE) {
+        return NULL;
+    }
+    if (d[10] & 0x80) {
+        colors = 2 << (d[10] & 7);
+        pal = d + at;
+        at += (size_t)colors * 3;
+    }
+    while (at + 1 < size) {
+        int kind = d[at++];
+
+        if (kind == 0x2C) {
+            return Gif_Frame(d, size, at, pal, colors, clear, *w, *h);
+        }
+        if (kind != 0x21) {
+            return NULL;
+        }
+        if (d[at++] == 0xF9 && at + 5 < size && d[at] == 4) {
+            clear = d[at + 1] & 1 ? d[at + 4] : -1;
+        }
+        while (at < size && d[at]) {
+            at += (size_t)d[at] + 1;
+        }
+        at++;
+    }
+    return NULL;
+}
+
 static unsigned char* Png_Rgba(const unsigned char* data, size_t size, int* w, int* h) {
     SDL_IOStream* io = SDL_IOFromConstMem(data, size);
     SDL_Surface* file = io ? SDL_LoadPNG_IO(io, true) : NULL;
@@ -1174,6 +1327,8 @@ static Uint32 Col_Alpha(Uint32 rgba, float alpha) {
     return (rgba & 0xFFFFFF00u) | (Uint32)((float)(rgba & 255) * alpha + 0.5f);
 }
 
+static bool shapeFlat;
+
 static void Shape_Make(shape_t* s, float x, float y, float w, float h, float radius) {
     static const float start[4] = {180.0f, 270.0f, 0.0f, 90.0f};
     float x0, y0, x1, y1, r;
@@ -1192,12 +1347,13 @@ static void Shape_Make(shape_t* s, float x, float y, float w, float h, float rad
     steps = r > 0.0f ? SDL_clamp((int)SDL_ceilf(r * 0.6f), 2, (SHAPE_MAX / 4) - 1) : 0;
     s->n = 0;
     for (corner = 0; corner < 4; corner++) {
-        float cx = corner == 0 || corner == 3 ? x0 + r : x1 - r;
-        float cy = corner < 2 ? y0 + r : y1 - r;
+        float turn = shapeFlat && corner >= 2 ? 0.0f : r;
+        float cx = corner == 0 || corner == 3 ? x0 + turn : x1 - turn;
+        float cy = corner < 2 ? y0 + turn : y1 - turn;
 
-        for (i = 0; i <= steps; i++) {
+        for (i = 0; i <= (turn > 0.0f ? steps : 0); i++) {
             float a = (start[corner] + (steps ? 90.0f * (float)i / (float)steps : 0.0f)) * SDL_PI_F / 180.0f;
-            float px = cx + r * SDL_cosf(a), py = cy + r * SDL_sinf(a);
+            float px = cx + turn * SDL_cosf(a), py = cy + turn * SDL_sinf(a);
 
             if (s->n > 0 && SDL_fabsf(px - s->x[s->n - 1]) < 0.01f && SDL_fabsf(py - s->y[s->n - 1]) < 0.01f) {
                 continue;
@@ -1347,6 +1503,8 @@ static void Draw_Image(const image_t* image, float x, float y, float w, float h,
     Draw_ImageAt(image, x, y, w, h, alpha, true);
 }
 
+static float cropX, cropY;
+
 static void Draw_RoundCrop(const image_t* image, float x, float y, float w, float h, float radius, Uint32 rgba, float zoom, float anchor) {
     shape_t s;
     mesh_t m;
@@ -1370,6 +1528,8 @@ static void Draw_RoundCrop(const image_t* image, float x, float y, float w, floa
     v0 += vh * (1.0f - 1.0f / zoom) * 0.5f;
     uw /= zoom;
     vh /= zoom;
+    u0 = SDL_clamp(u0 - cropX * uw / w, 0.0f, 1.0f - uw);
+    v0 = SDL_clamp(v0 - cropY * vh / h, 0.0f, 1.0f - vh);
     Shape_Make(&s, x, y, w, h, radius);
     Mesh_Fill(&m, &s, rgba);
     x0 = SDL_roundf(Px_X(x));
@@ -1422,6 +1582,15 @@ static void Draw_RoundZoom(const image_t* image, float x, float y, float w, floa
 
 static void Draw_RoundImage(const image_t* image, float x, float y, float w, float h, float radius, Uint32 rgba) {
     Draw_RoundZoom(image, x, y, w, h, radius, rgba, 1.0f);
+}
+
+static void Draw_RoundMove(const image_t* image, float x, float y, float w, float h, float radius, Uint32 rgba, float dx, float dy) {
+    cropX = dx;
+    cropY = dy;
+    shapeFlat = true;
+    Draw_RoundImage(image, x, y, w, h, radius, rgba);
+    shapeFlat = false;
+    cropX = cropY = 0.0f;
 }
 
 static void Banner_Point(SDL_Vertex* v, float px, float py, const float* box, const float* uv, float alpha) {

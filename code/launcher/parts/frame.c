@@ -237,7 +237,7 @@ static bool Ease(float* value, float goal, float step) {
 }
 
 static bool Hub_Update(float dt) {
-    bool moving = Ease(&hubHeat, hubOpen ? 1.0f : 0.0f, dt * 2.4f), hued;
+    bool moving = Ease(&hubHeat, hubOpen ? 1.0f : 0.0f, dt * 2.4f);
     int i, v = Hub_View();
 
     if (hubHeat < 1.0f || hubShown < 0) {
@@ -254,8 +254,8 @@ static bool Hub_Update(float dt) {
         hubSwap = SDL_min(1.0f, hubSwap + dt * 5.0f);
         moving = true;
     }
-    hued = hubShown == HUB_PROFILE && Slot_Ready(&slotPlayer) && hubPlayer.status == PRO_READY && hubPlayer.hue >= 0;
-    moving |= Ease(&hubHue, hued ? 1.0f : 0.0f, dt * 4.0f);
+    Hub_Dress(hubShown);
+    moving |= Ease(&hubHue, 1.0f, dt * 4.0f);
 
     for (i = 0; i < HUB_VIEWS; i++) {
         float d;

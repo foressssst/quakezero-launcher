@@ -69,10 +69,39 @@ static void Hub_Head(int v, float shown) {
     Draw_Spin(&iconSlash, bx + (w - CLOSE_ICON) * 0.5f, mid - CLOSE_ICON * 0.5f, 90.0f, Col_Mix(COL_W70, COL_WHITE, hot));
 }
 
+static bool Hub_IsClub(int v) {
+    switch (v) {
+        case HUB_PROFILE:
+            return Club_On() && !(Slot_Ready(&slotPlayer) && hubPlayer.status == PRO_MISSING);
+        case HUB_MATCHES:
+        case HUB_MATCH:
+        case HUB_RANKING:
+        case HUB_CLANS:
+        case HUB_CLAN:
+            return true;
+        case HUB_DEMOS:
+            return Club_On();
+        default:
+            return false;
+    }
+}
+
+static void Hub_Dress(int v) {
+    hubClub = Hub_IsClub(v);
+    Hub_Tone(v == HUB_PROFILE && hubClub && Slot_Ready(&slotPlayer) && hubPlayer.status == PRO_READY ? hubPlayer.hue : -1);
+    if (tone.p1 != hubHueBody) {
+        hubWasBody = Col_Mix(hubWasBody, hubHueBody, hubHue);
+        hubWasStrip = Col_Mix(hubWasStrip, hubHueStrip, hubHue);
+        hubHueBody = tone.p1;
+        hubHueStrip = tone.p2;
+        hubHue = hubHeat < 0.5f ? 1.0f : 0.0f;
+    }
+}
+
 static void Hub_Draw(void) {
     float k = hubHeat, e, rise, top, bottom, end, y, content = 0.0f, shown;
     int v = hubShown >= 0 ? hubShown : Hub_View();
-    bool leaving = v != Hub_View(), hued;
+    bool leaving = v != Hub_View();
     SDL_Rect clip;
 
     hubHitCount = 0;
@@ -87,14 +116,9 @@ static void Hub_Draw(void) {
     hubLive = k >= 1.0f && hubOpen && !boxOpen && !Menus_Open() && !leaving;
     shown = 1.0f - (1.0f - hubSwap) * (1.0f - hubSwap);
     View_Shift(rise);
-    hued = v == HUB_PROFILE && Slot_Ready(&slotPlayer) && hubPlayer.status == PRO_READY && hubPlayer.hue >= 0;
-    Hub_Tone(hued ? hubPlayer.hue : -1);
-    if (hued) {
-        hubHueBody = tone.p1;
-        hubHueStrip = tone.p2;
-    }
-    Draw_Sheet(HUB_X, HUB_Y, HUB_W, end - HUB_Y, Col_Mix(COL_P1, hubHueBody, hubHue * e));
-    Draw_Strip(HUB_X, HUB_Y, HUB_W, Col_Mix(COL_P2, hubHueStrip, hubHue * e));
+    Hub_Dress(v);
+    Draw_Sheet(HUB_X, HUB_Y, HUB_W, end - HUB_Y, Col_Mix(COL_P1, Col_Mix(hubWasBody, hubHueBody, hubHue), e));
+    Draw_Strip(HUB_X, HUB_Y, HUB_W, Col_Mix(COL_P2, Col_Mix(hubWasStrip, hubHueStrip, hubHue), e));
     Draw_Snow(0, HUB_X, HUB_Y, HUB_W, 1.3f);
     Button_Set(BTN_HUB, HUB_X, HUB_Y, HUB_W, end - HUB_Y, hubLive);
     hubClipTop = 0.0f;
@@ -196,6 +220,9 @@ static void Hub_Pics(void) {
         Pic_Want("f:", pl->country);
         Pic_Want("c:", pl->clan ? (pl->flag[0] ? pl->flag : CLAN_DEFAULT) : "");
         Pic_Want("B:", pl->banner);
+        for (i = 0; i < pl->badges; i++) {
+            Pic_Want("t:", pl->badge[i]);
+        }
         if (Slot_Ready(&slotStats) && hubStats.status == PRO_READY) {
             const hubStats_t* st = &hubStats;
             int elo = hubSeason < HUB_SEASONS - 1 ? st->elo : pl->rates.rating[hubMode];
@@ -484,6 +511,8 @@ static bool Hub_Press(int index) {
             Fav_Toggle(hit->id);
         } else if (hit->kind == HIT_SERVER_UP || hit->kind == HIT_SERVER_DOWN) {
             Fav_Move(hit->id, hit->kind == HIT_SERVER_UP ? -1 : 1);
+        } else if (hit->kind == HIT_LINK) {
+            SDL_OpenURL(hubPlayer.link[hit->index & 1]);
         } else if (hit->kind == HIT_DAY) {
             Day_Toggle(hit->id);
         } else if (hit->kind == HIT_COMMAND) {

@@ -90,7 +90,7 @@ static float Match_Table(float y, int team, const int* labels, int columns, cons
     ty = Hub_Card(y, HUB_PAD * 2.0f + (title ? 24.0f + 16.0f : 0.0f) + 28.0f + (float)n * rowH, title, mark);
     if (title) {
         ty += 16.0f;
-        Draw_Round(HUB_IN + HUB_PAD + Caps_Width(FONT_HUB_SECTION, title, 0.8f) + 10.0f, y + HEAD_H * 0.5f - 5.0f, 10.0f, 10.0f, 3.0f, team == 1 ? COL_RED : COL_BLUE);
+        Draw_Round(HUB_IN + HUB_PAD + Caps_Width(FONT_HUB_SECTION, title, 0.8f) + 10.0f, y + HUB_PAD + 7.0f, 10.0f, 10.0f, 2.0f, team == 1 ? COL_RED : COL_BLUE);
     }
     Sort_Head(by, SORT_NAME, x + 8.0f, 0.0f, ty, 0, T(TXT_HUB_COL_PLAYER));
     for (i = 0; i < columns; i++) {
@@ -212,7 +212,7 @@ static float Match_Medals(float y, int team) {
     }
     ty = Hub_Card(y, HUB_PAD * 2.0f + (title ? 24.0f + 16.0f : 0.0f) + h, title, NULL) + (title ? 16.0f : 0.0f);
     if (title) {
-        Draw_Round(HUB_IN + HUB_PAD + Caps_Width(FONT_HUB_SECTION, title, 0.8f) + 10.0f, y + HEAD_H * 0.5f - 5.0f, 10.0f, 10.0f, 3.0f, team == 1 ? COL_RED : COL_BLUE);
+        Draw_Round(HUB_IN + HUB_PAD + Caps_Width(FONT_HUB_SECTION, title, 0.8f) + 10.0f, y + HUB_PAD + 7.0f, 10.0f, 10.0f, 2.0f, team == 1 ? COL_RED : COL_BLUE);
     }
     for (k = 0; k < n; k++) {
         const hubMan_t* man = &mt->men[list[k]];
@@ -559,18 +559,20 @@ static float Hub_CommandsView(float y) {
 
 static float Hub_MatchView(float y) {
     static const int sumLabels[8] = {TXT_HUB_COL_SCORE, TXT_HUB_COL_PERF, TXT_HUB_COL_FRAGS, TXT_HUB_COL_DEATHS, TXT_HUB_COL_DAMAGE, TXT_HUB_COL_ACC, TXT_HUB_COL_ELO, TXT_HUB_COL_DIFF};
-    static const float sumWidths[8] = {62.0f, 96.0f, 52.0f, 66.0f, 56.0f, 46.0f, 48.0f, 44.0f};
+    static const float sumWidths[8] = {72.0f, 104.0f, 64.0f, 72.0f, 72.0f, 64.0f, 72.0f, 64.0f};
     static const int gunLabels[6] = {TXT_HUB_W_RL, TXT_HUB_W_LG, TXT_HUB_W_RG, TXT_HUB_W_SG, TXT_HUB_W_MG, TXT_HUB_COL_DAMAGE};
-    static const float gunWidths[6] = {86.0f, 86.0f, 86.0f, 86.0f, 86.0f, 64.0f};
+    static const float gunWidths[6] = {96.0f, 96.0f, 96.0f, 96.0f, 96.0f, 80.0f};
     static const int flagLabels[5] = {TXT_HUB_CAPTURED, TXT_HUB_RETURNED, TXT_HUB_TOOK, TXT_HUB_DROPPED, TXT_HUB_CARRIER};
-    static const float flagWidths[5] = {92.0f, 92.0f, 92.0f, 92.0f, 120.0f};
+    static const float flagWidths[5] = {96.0f, 96.0f, 96.0f, 96.0f, 144.0f};
     static const char* subs[4];
     const hubMatch_t* mt = &hubMatch;
     char line[200];
     float cover = SDL_floorf(HUB_CW * 250.0f / 1000.0f), cx = HUB_IN + HUB_CW * 0.5f, cy, bw;
     int nsubs, team, list[HUB_MEN];
 
-    Hub_Chip(BTN_HUB_BACK, HUB_IN, y + 8.0f, CHIP_H, T(TXT_HUB_BACK), false);
+    bw = Caps_Width(FONT_HUB_SEASON, T(TXT_HUB_BACK), 0.6f);
+    Draw_Caps(FONT_HUB_SEASON, HUB_IN, y + 8.0f, Col_Mix(tone.ink2, tone.ink, hubLive ? heat[BTN_HUB_BACK] : 0.0f), T(TXT_HUB_BACK), 0.6f);
+    Hub_Set(BTN_HUB_BACK, HUB_IN - 6.0f, y - 6.0f, bw + 12.0f, 28.0f);
     y += 32.0f;
     if (!Slot_Ready(&slotMatch) || mt->status != PRO_READY) {
         return Hub_Status(y, &slotMatch, TXT_HUB_FAILED);
@@ -580,13 +582,13 @@ static float Hub_MatchView(float y) {
         int why = !SDL_strcmp(mt->why, "aborted") ? TXT_HUB_WHY_ABORTED : !SDL_strcmp(mt->why, "few") ? TXT_HUB_WHY_FEW : !SDL_strcmp(mt->why, "short") ? TXT_HUB_WHY_SHORT : TXT_HUB_WHY_RATED;
         float tw = Text_Width(FONT_HUB_GLOBEB, T(TXT_HUB_NOT_RATED), -1);
 
-        Draw_Round(HUB_IN, y, HUB_CW, 40.0f, BUTTON_R, tone.p2);
+        Draw_Round(HUB_IN, y, HUB_CW, 40.0f, CELL_R, tone.p2);
         Hub_Plain(FONT_HUB_GLOBEB, HUB_IN + 16.0f, y + 20.0f, tone.ink, T(TXT_HUB_NOT_RATED), 0.0f);
         Hub_Plain(FONT_HUB_GLOBE, HUB_IN + 16.0f + tw, y + 20.0f, tone.ink2, T(why), 0.0f);
         y += 40.0f + 16.0f;
     }
-    Hub_Shot(mt->map, HUB_IN, y, HUB_CW, cover, HUB_R, 1.0f);
-    Draw_Round(HUB_IN, y, HUB_CW, cover, HUB_R, 0x00000094);
+    Hub_Shot(mt->map, HUB_IN, y, HUB_CW, cover, CARD_R, 1.0f);
+    Draw_Round(HUB_IN, y, HUB_CW, cover, CARD_R, 0x00000094);
     cy = y + cover * 0.5f;
     if (mt->teams) {
         SDL_snprintf(line, sizeof(line), "%d", mt->red);
@@ -631,8 +633,8 @@ static float Hub_MatchView(float y) {
     if (hubSub >= nsubs) {
         hubSub = SUB_SUMMARY;
     }
-    Hub_Segments(BTN_HUB_SUB_0, nsubs, subs, hubSub, HUB_IN, y);
-    y += SEG_H + 20.0f;
+    Club_Tabs(BTN_HUB_SUB_0, nsubs, subs, hubSub, y);
+    y += TABS_H;
     for (team = mt->teams ? 1 : 0; team <= (mt->teams ? 2 : 0); team++) {
         if (hubSub == SUB_SUMMARY) {
             y = Match_Table(y, team, sumLabels, 8, sumWidths, SUB_SUMMARY) + HUB_SECTION;
