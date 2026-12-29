@@ -374,8 +374,7 @@ static void Front_Title(const listed_t* l, float x, float y, float width) {
         Draw_Seal(x + tw + 14.0f, y + TITLE_H * 0.5f, BOX_SEAL);
     }
     y += TITLE_H + 6.0f;
-    tw = 18.0f + Draw_Count(0.0f, 0.0f, s, false, false);
-    Draw_Round(x, y + JOIN_H * 0.5f - 4.0f, 8.0f, 8.0f, 4.0f, s->players > 0 ? COL_OK : COL_DOT);
+    tw = Draw_Count(0.0f, 0.0f, s, false, false);
     Draw_Count(x + tw, y + JOIN_H * 0.5f, s, true, false);
     x += tw + 20.0f;
     Draw_Glass(BTN_FRONT_JOIN, x, y, JOIN_H, T(TXT_JOIN), Join_Ready());

@@ -1304,44 +1304,65 @@ static float Menu_Drop(float open) {
 }
 
 static void Menu_Sheet(float x, float y, float w, float h, float open) {
-    Draw_Shadow(x, y, w, h, BUTTON_R, open);
-    Draw_Round(x - 1.0f, y - 1.0f, w + 2.0f, h + 2.0f, BUTTON_R + 1.0f, Col_Alpha(COL_P4, open));
-    Draw_Round(x, y, w, h, BUTTON_R, Col_Alpha(COL_P1, open));
+    Draw_Shadow(x, y, w, h, PANEL_R, open);
+    Draw_Round(x, y, w, h, PANEL_R, Col_Alpha(COL_P1, 0.97f * open));
+    Draw_RoundLine(x, y, w, h, PANEL_R, Col_Alpha(COL_WHITE, 0.08f * open));
 }
 
-static void Menu_Back(float x, float w, float h, float open) {
-    Menu_Sheet(x, OPTS_Y + Menu_Drop(open), w, h, open);
+static float Menu_Low(void) {
+    float opts = optsHeat * optsHeat * (3.0f - 2.0f * optsHeat), flags = langHeat * langHeat * (3.0f - 2.0f * langHeat), more = moreHeat * moreHeat * (3.0f - 2.0f * moreHeat);
+    float low = 0.0f;
+
+    low = SDL_max(low, opts * (OPTS_HEAD + OPTS_ROW * 7.0f + 56.0f));
+    low = SDL_max(low, flags * (OPTS_ROW * LANG_COUNT + 32.0f));
+    return SDL_max(low, more * 62.0f);
 }
 
-static void Menu_Item(const button_t* b, float hot, bool current, float open) {
-    if (current || hot > 0.0f) {
-        Draw_Round(b->x, b->y + Menu_Drop(open), b->w, b->h, ITEM_R, Col_Alpha(current ? COL_P3 : COL_P2, open * (current ? 1.0f : hot)));
+static float Menu_Clear(void) {
+    float open = SDL_max(optsHeat, langHeat);
+
+    return 1.0f - open * open * (3.0f - 2.0f * open);
+}
+
+static void Draw_MenuBack(void) {
+    float open = SDL_max(optsHeat, SDL_max(langHeat, moreHeat)), low;
+
+    if (open <= 0.0f) {
+        return;
+    }
+    low = BAR_H + Menu_Low();
+    slideFade = SDL_min(1.0f, open * 1.5f);
+    Draw_Shade(0.0f, 0.0f, UI_W, low, 0.96f, 0.94f, true);
+    Draw_Shade(0.0f, low, UI_W, SDL_max(90.0f, low * 0.45f), 0.94f, 0.0f, true);
+    slideFade = 1.0f;
+}
+
+static void Menu_Item(const button_t* b, float hot, float open) {
+    if (hot > 0.0f) {
+        Draw_Round(b->x, b->y + Menu_Drop(open), b->w, b->h, BUTTON_R, Col_Alpha(COL_WHITE, 0.10f * open * hot));
     }
 }
 
 static void Draw_More(void) {
-    float open = moreHeat * moreHeat * (3.0f - 2.0f * moreHeat), x = moreX - MENU_PAD - 14.0f;
-    int i, active = Nav_Active(), row = 0;
+    float open = moreHeat * moreHeat * (3.0f - 2.0f * moreHeat), at = moreX, mid = BAR_H + 22.0f + Menu_Drop(open);
+    int i, active = Nav_Active();
 
     if (open <= 0.0f || !Club_On() || !Nav_Shown()) {
         return;
     }
     for (i = 0; i < NAV_ITEMS; i++) {
-        row += Nav_Folded(i);
-    }
-    Menu_Back(x, MORE_W, OPTS_ROW * (float)row + MENU_PAD * 2.0f, open);
-    row = 0;
-    for (i = 0; i < NAV_ITEMS; i++) {
-        const button_t* b = &buttons[BTN_NAV_0 + i];
-        float hot = heat[BTN_NAV_0 + i];
+        const char* text = T(navNames[i]);
+        float tw = Caps_Width(FONT_NAV, text, TRACK_NAV), hot = heat[BTN_NAV_0 + i];
 
         if (!Nav_Folded(i)) {
             continue;
         }
-        Button_Set(BTN_NAV_0 + i, x + MENU_PAD, OPTS_Y + MENU_PAD + OPTS_ROW * (float)row++, MORE_W - MENU_PAD * 2.0f, OPTS_ROW, moreOpen);
-        Menu_Item(b, hot, i == active, open);
-        Draw_Text(FONT_TEXT, b->x + 14.0f, Text_Mid(FONT_TEXT, b->y + Menu_Drop(open) + b->h * 0.5f),
-                  Col_Alpha(i == active ? COL_WHITE : Col_Mix(COL_W70, COL_WHITE, hot), open), T(navNames[i]), -1);
+        Button_Set(BTN_NAV_0 + i, at - NAV_GAP * 0.5f, mid - 18.0f, tw + NAV_GAP, 36.0f, moreOpen);
+        Draw_Caps(FONT_NAV, at, mid, Col_Alpha(i == active ? COL_WHITE : Col_Mix(COL_NAV, COL_WHITE, hot), open), text, TRACK_NAV);
+        if (i == active) {
+            Draw_Rect(at, mid + 16.0f, tw, 2.0f, Col_Alpha(COL_WHITE, open));
+        }
+        at += tw + NAV_GAP;
     }
 }
 
@@ -1351,7 +1372,7 @@ static bool Option_On(int i) {
     return i >= OPTS_TOGGLES && on[i - OPTS_TOGGLES];
 }
 
-static void Option_Row(int i, float x, float y, float open, bool armed) {
+static void Option_Row(int i, float x, float y, float w, float open, bool armed) {
     static const int labels[OPTS_ROWS] = {TXT_OPEN_FOLDER, TXT_RUN_SETUP, TXT_REPAIR, TXT_CHECK_NOW, TXT_OPT_COMMANDS, TXT_REPORT_MENU, TXT_BETA, TXT_AUTO_UPDATE, TXT_STARTUP, TXT_TRAY_GAME, TXT_CLOSED_BETA, TXT_FRONT_TURN, TXT_RATE_HOME,
 #ifdef _WIN32
                                           TXT_DEMOS_OPEN, TXT_QL_NAME
@@ -1360,40 +1381,37 @@ static void Option_Row(int i, float x, float y, float open, bool armed) {
     float mid = y + Menu_Drop(open) + OPTS_ROW * 0.5f, hot = heat[BTN_MENU_0 + i];
     bool on = Option_On(i);
 
-    Button_Set(BTN_MENU_0 + i, x, y, OPTS_COL, OPTS_ROW, optsOpen);
+    Button_Set(BTN_MENU_0 + i, x - 14.0f, y, w + 28.0f, OPTS_ROW, optsOpen);
     if (open <= 0.0f) {
         return;
     }
-    Menu_Item(&buttons[BTN_MENU_0 + i], hot, false, open);
-    Draw_Text(FONT_TEXT, x + 14.0f, Text_Mid(FONT_TEXT, mid), Col_Alpha(on || armed ? COL_WHITE : Col_Mix(COL_W85, COL_WHITE, hot), open), T(armed ? TXT_SETUP_CONFIRM : labels[i]), -1);
+    Menu_Item(&buttons[BTN_MENU_0 + i], hot, open);
+    Draw_Text(FONT_BODY, x, Text_Mid(FONT_BODY, mid), Col_Alpha(on || armed ? COL_WHITE : Col_Mix(COL_W85, COL_WHITE, hot), open),
+              Text_Fit(FONT_BODY, T(armed ? TXT_SETUP_CONFIRM : labels[i]), w - (i >= OPTS_TOGGLES ? SWITCH_W + 10.0f : 0.0f)), -1);
     if (i >= OPTS_TOGGLES) {
-        Draw_Switch(x + OPTS_COL - 14.0f - SWITCH_W, mid, on, open);
+        Draw_Switch(x + w - SWITCH_W, mid, on, open);
     }
 }
 
 static void Draw_Options(void) {
     static const int heads[4] = {TXT_SET_UPDATES, TXT_SET_GAME, TXT_SET_LAUNCHER, TXT_SET_HELP};
     static const int groups[4][6] = {{3, 7, 6, 10, -1, -1}, {0, 2, 1, -1, -1, -1}, {8, 9, 11, 12, 13, 14}, {4, 5, -1, -1, -1, -1}};
-    float open = optsHeat * optsHeat * (3.0f - 2.0f * optsHeat), y = 0.0f;
+    float open = optsHeat * optsHeat * (3.0f - 2.0f * optsHeat), w = (COL_WIDE - OPTS_GAP * 3.0f) * 0.25f;
     int g, k;
 
     if (!optsOpen || (setupArmed && SDL_GetTicks() - setupArmed > 4000)) {
         setupArmed = 0;
     }
-    if (open > 0.0f) {
-        Menu_Back(OPTS_X, OPTS_W, OPTS_H, open);
-    }
     for (g = 0; g < 4; g++) {
-        float x = OPTS_X + MENU_PAD * 2.0f + (g > 1 ? OPTS_COL + MENU_PAD : 0.0f);
+        float x = COL_LEFT + (w + OPTS_GAP) * (float)g, y = BAR_H + 14.0f;
 
-        y = g % 2 ? y + OPTS_GAP : OPTS_Y + MENU_PAD;
         if (open > 0.0f) {
-            Draw_Caps(FONT_SV_HEAD, x + 14.0f, y + Menu_Drop(open) + OPTS_HEAD * 0.5f + 2.0f, Col_Alpha(COL_W70, open), T(heads[g]), 1.1f);
+            Draw_Caps(FONT_BOXBTN, x, y + Menu_Drop(open) + OPTS_HEAD * 0.5f, Col_Alpha(COL_WHITE, open), T(heads[g]), TRACK_CAPS);
         }
         y += OPTS_HEAD;
-        for (k = 0; k < 6; k++) {
+        for (k = 0; k < (int)SDL_arraysize(groups[0]); k++) {
             if (groups[g][k] >= 0 && groups[g][k] < OPTS_ROWS) {
-                Option_Row(groups[g][k], x, y, open, groups[g][k] == 1 && setupArmed);
+                Option_Row(groups[g][k], x, y, w, open, groups[g][k] == 1 && setupArmed);
                 y += OPTS_ROW;
             }
         }
@@ -1411,14 +1429,13 @@ static void Draw_Languages(void) {
     if (open <= 0.0f) {
         return;
     }
-    Menu_Back(LANG_X, LANG_W, LANG_H, open);
     for (i = 0; i < LANG_COUNT; i++) {
         const button_t* b = &buttons[BTN_LANG_0 + i];
         float mid = b->y + drop + b->h * 0.5f, hot = heat[BTN_LANG_0 + i];
 
-        Menu_Item(b, hot, i == lang, open);
+        Menu_Item(b, hot, open);
         Draw_Image(&langFlags[i], b->x + 12.0f, mid - FLAG_SIDE * 0.5f, FLAG_SIDE, FLAG_SIDE, open);
-        Draw_Text(FONT_TEXT, b->x + 22.0f + FLAG_SIDE, Text_Mid(FONT_TEXT, mid), Col_Alpha(i == lang ? COL_WHITE : Col_Mix(COL_W70, COL_WHITE, hot), open),
+        Draw_Text(FONT_BODY, b->x + 22.0f + FLAG_SIDE, Text_Mid(FONT_BODY, mid), Col_Alpha(i == lang ? COL_WHITE : Col_Mix(COL_W70, COL_WHITE, hot), open),
                   textsLang[i][TXT_LANG_NAME], -1);
         if (i == lang) {
             Draw_Spin(&iconCheck, b->x + b->w - 14.0f - CHECK_ICON, mid - CHECK_ICON * 0.5f, 0.0f, Col_Alpha(COL_WHITE, open));

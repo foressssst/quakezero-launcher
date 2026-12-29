@@ -65,7 +65,7 @@
   "TXT_PREFS_INTRO": "Se o launcher abrir ao ligar o computador, ele mantém o Quake Zero atualizado sem que você precise fazer nada. As versões experimentais trazem as novidades antes, mas ainda estão em teste. Você pode mudar isso no menu do launcher.",
   "TXT_STARTUP": "Abrir ao ligar o computador",
   "TXT_DEMOS_OPEN": "Abrir demos com o Quake Zero",
-  "TXT_QL_NAME": "Compatibilidade com ExitLag e NVIDIA",
+  "TXT_QL_NAME": "Compatível com ExitLag e NVIDIA",
   "TXT_BETA": "Versões experimentais",
   "TXT_OPEN_FOLDER": "Abrir a pasta do jogo",
   "TXT_RUN_SETUP": "Configuração inicial",

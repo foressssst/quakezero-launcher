@@ -1,8 +1,3 @@
-#define RATE_H 72.0f
-#define RATE_CELL 58.0f
-#define RATE_STEP 62.0f
-#define RATE_TIER 42.0f
-
 static const rates_t* Rates_Mine(void) {
     if (!rateHome) {
         return NULL;
@@ -84,58 +79,67 @@ static void Rates_Games(const rates_t* r, int m, bool club, char* out, size_t si
     }
 }
 
-static void Rate_Cell(int slot, int m, int rating, float x, float y, bool on) {
-    float hot = on ? 1.0f : heat[BTN_RATE_0 + slot], mid = y + RATE_H * 0.5f;
-    char num[24];
+static void Rate_Tier(int rating, float x, float mid, float side) {
+    char key[64];
+    const pic_t* pic;
 
-    Button_Set(BTN_RATE_0 + slot, x, y + 10.0f, RATE_CELL, RATE_H - 20.0f, true);
-    if (hot > 0.0f) {
-        Draw_Round(x, y + 10.0f, RATE_CELL, RATE_H - 20.0f, BUTTON_R, Col_Alpha(COL_P4, hot));
+    SDL_snprintf(key, sizeof(key), "i:%s", hubTierImage[Tier_Of(rating)]);
+    pic = Pic_Find(key);
+    if (pic && pic->img.tex) {
+        Draw_Image(&pic->img, x, mid - side * 0.5f, side, side, pic->heat);
     }
-    SDL_snprintf(num, sizeof(num), "%d", rating);
-    Draw_Caps(FONT_SV_SIDE, x + (RATE_CELL - Caps_Width(FONT_SV_SIDE, hubModeName[m], 0.9f)) * 0.5f, mid - 9.0f, Col_Mix(COL_W70, COL_WHITE, hot), hubModeName[m], 0.9f);
-    Draw_Text(FONT_SV_COUNT, x + (RATE_CELL - Text_Width(FONT_SV_COUNT, num, -1)) * 0.5f, Text_Mid(FONT_SV_COUNT, mid + 10.0f), Col_Mix(COL_W85, COL_WHITE, hot), num, -1);
+}
+
+static void Rate_Hero(const rates_t* r, const int* order, int n, int mode, float right) {
+    float y = BASE_Y - 172.0f, x, w;
+    char line[96], games[64];
+    int i;
+
+    Rates_Games(r, mode, false, games, sizeof(games));
+    if (Club_On()) {
+        SDL_snprintf(line, sizeof(line), T(r->games[mode] == 1 ? TXT_HUB_COUNT_ALL_ONE : TXT_HUB_COUNT_ALL), "%s");
+        Num_Text(r->games[mode], line, sizeof(line));
+        SDL_snprintf(games, sizeof(games), T(r->games[mode] == 1 ? TXT_HUB_COUNT_ALL_ONE : TXT_HUB_COUNT_ALL), line);
+    }
+    SDL_snprintf(line, sizeof(line), "%s - %s", hubModeName[mode], games);
+    Draw_Caps(FONT_NAV, right - Caps_Width(FONT_NAV, line, TRACK_CAPS), y + 8.0f, COL_W85, line, TRACK_CAPS);
+    y += 24.0f;
+    SDL_snprintf(line, sizeof(line), "%d", Roll_Int("mine", r->rating[mode], false));
+    w = Text_Width(FONT_HERO, line, -1);
+    Draw_Text(FONT_HERO, right - w, Text_Mid(FONT_HERO, y + TITLE_H * 0.5f), COL_WHITE, line, -1);
+    if (Club_On()) {
+        Rate_Tier(r->rating[mode], right - w - 62.0f, y + TITLE_H * 0.5f, 48.0f);
+    }
+    Button_Set(BTN_RATE, right - w - 70.0f, y, w + 78.0f, TITLE_H, true);
+    y += TITLE_H + 6.0f;
+    x = right;
+    for (i = n - 1; i >= 0 && n > 1; i--) {
+        const char* text = hubModeName[order[i]];
+        bool on = order[i] == mode;
+
+        w = Caps_Width(FONT_NAV, text, TRACK_NAV);
+        x -= w;
+        Button_Set(BTN_RATE_0 + i, x - 11.0f, y, w + 22.0f, JOIN_H, true);
+        Draw_Caps(FONT_NAV, x, y + JOIN_H * 0.5f, on ? COL_WHITE : Col_Mix(COL_NAV, COL_WHITE, heat[BTN_RATE_0 + i]), text, TRACK_NAV);
+        if (on) {
+            Draw_Rect(x, y + JOIN_H * 0.5f + 14.0f, w, 2.0f, COL_WHITE);
+        }
+        x -= 22.0f;
+    }
 }
 
 static void Draw_Rating(void) {
     const rates_t* r = Rates_Mine();
-    const pic_t* pic;
-    int order[HUB_MODES], n = r ? Rates_Order(r, order) : 0, i, mode, most = n > 1 ? SDL_min(n, RATE_MODES) : 0;
-    float x, y = FR_Y, w, mid = y + RATE_H * 0.5f, tier = Club_On() ? RATE_TIER + 10.0f : 0.0f, numW, moreW;
-    char num[24], more[24], games[96], key[64];
+    int order[HUB_MODES], n = r ? Rates_Order(r, order) : 0, i, mode;
+    float right = (frOpen ? FR_X : COL_LEFT + COL_WIDE - FR_RAIL) - 24.0f;
 
     if (!n || Front_Art()) {
         return;
     }
+    n = SDL_min(n, 3);
     mode = order[0];
-    for (i = 0; i < most; i++) {
+    for (i = 0; i < n; i++) {
         mode = order[i] == rateMode ? rateMode : mode;
     }
-    SDL_snprintf(num, sizeof(num), "%d", Roll_Int("mine", r->rating[mode], false));
-    SDL_snprintf(more, sizeof(more), r->spread[mode] > 0 ? "\xC2\xB1%d" : "", r->spread[mode]);
-    if (!most) {
-        SDL_strlcat(more, more[0] ? "  " : "", sizeof(more));
-        SDL_strlcat(more, hubModeName[mode], sizeof(more));
-    }
-    Rates_Games(r, mode, Club_On(), games, sizeof(games));
-    numW = Text_Width(FONT_BIG, num, -1);
-    moreW = more[0] ? 8.0f + Text_Width(FONT_SMALL, more, -1) : 0.0f;
-    w = 22.0f + tier + SDL_max(numW + moreW, Text_Width(FONT_SV_OF, games, -1)) + (most ? 22.0f + RATE_STEP * (float)most + 10.0f : 24.0f);
-    x = (frOpen ? FR_X : COL_LEFT + COL_WIDE - FR_RAIL) - 14.0f - w;
-    Button_Set(BTN_RATE, x, y, w, RATE_H, true);
-    Draw_Round(x, y, w, RATE_H, PANEL_R, Col_Alpha(Col_Mix(COL_P1, COL_P2, heat[BTN_RATE]), 0.93f));
-    Draw_RoundLine(x, y, w, RATE_H, PANEL_R, COL_RING);
-    if (tier > 0.0f) {
-        SDL_snprintf(key, sizeof(key), "i:%s", hubTierImage[Tier_Of(r->rating[mode])]);
-        pic = Pic_Find(key);
-        if (pic && pic->img.tex) {
-            Draw_Image(&pic->img, x + 20.0f, mid - RATE_TIER * 0.5f, RATE_TIER, RATE_TIER, pic->heat);
-        }
-    }
-    Draw_Text(FONT_BIG, x + 22.0f + tier, Text_Mid(FONT_BIG, mid - 9.0f), COL_WHITE, num, -1);
-    Draw_Text(FONT_SMALL, x + 30.0f + tier + numW, Text_Mid(FONT_SMALL, mid - 3.0f), COL_W70, more, -1);
-    Draw_Text(FONT_SV_OF, x + 22.0f + tier, Text_Mid(FONT_SV_OF, mid + 16.0f), COL_W85, games, -1);
-    for (i = 0; i < most; i++) {
-        Rate_Cell(i, order[i], r->rating[order[i]], x + w - 10.0f - RATE_STEP * (float)(most - i), y, order[i] == mode);
-    }
+    Rate_Hero(r, order, n, mode, right);
 }

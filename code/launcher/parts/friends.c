@@ -1033,7 +1033,7 @@ static void Friends_Draw(void) {
     if (!frOpen && !frRail) {
         return;
     }
-    slideFade = hubFonts ? SDL_clamp(1.0f - hubHeat / 0.4f, 0.0f, 1.0f) : 1.0f;
+    slideFade = (hubFonts ? SDL_clamp(1.0f - hubHeat / 0.4f, 0.0f, 1.0f) : 1.0f) * Menu_Clear();
     if (frRail) {
         Friends_Rail();
         Friends_CardDraw();

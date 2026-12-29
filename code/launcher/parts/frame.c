@@ -188,7 +188,7 @@ static void Draw_Frame(void) {
                 Draw_Setup();
             }
         } else {
-            slideFade = fade;
+            slideFade = fade * Menu_Clear();
             Draw_Content();
             slideFade = 1.0f;
         }
@@ -198,9 +198,10 @@ static void Draw_Frame(void) {
         Buttons_Hide(BTN_SIDE_0, BTN_MAN_MORE);
     }
     Hub_Draw();
+    Friends_Draw();
+    Draw_MenuBack();
     Draw_Top();
     Draw_Me();
-    Friends_Draw();
     Draw_Options();
     Draw_Languages();
     Draw_More();

@@ -153,23 +153,17 @@
 #define SEG_H 40.0f
 #define GAME_ROW 54.0f
 #define OPTS_TOGGLES 6
-#define OPTS_COL 312.0f
 #define FACE_GENERIC "fef49e7fa7e1997310d705b2a6158ff8dc1cdfeb"
 #define AUTO_ROOM 404.0f
 #define AUTO_TIP_W 404.0f
 #define SWITCH_W 30.0f
 #define SWITCH_H 18.0f
 #define OPTS_HEAD 36.0f
-#define OPTS_LINES 8
-#define OPTS_W (OPTS_COL * 2.0f + MENU_PAD * 5.0f)
 #define OPTS_ROW 40.0f
-#define OPTS_GAP 10.0f
-#define OPTS_X (CTRL_R - OPTS_W)
+#define OPTS_GAP 40.0f
 #define OPTS_Y (BAR_H + 8.0f)
-#define OPTS_H (OPTS_HEAD * 2.0f + OPTS_ROW * OPTS_LINES + OPTS_GAP + MENU_PAD * 3.0f)
 #define LANG_W 196.0f
 #define LANG_X (buttons[BTN_LANG].x + CTRL_W - LANG_W)
-#define LANG_H (OPTS_ROW * LANG_COUNT + MENU_PAD * 2.0f)
 #define GEAR_ICON 20.0f
 #define TOP_FLAG 26.0f
 #define TOP_FACE 32.0f
@@ -291,7 +285,6 @@
 #define NAV_GAP 24.0f
 #define NAV_X (LOGO_X + 212.0f)
 #define NAV_PILL 12.0f
-#define MORE_W 224.0f
 #define BASE_Y 540.0f
 #define TITLE_H 58.0f
 #define FRONT_MEN 8
