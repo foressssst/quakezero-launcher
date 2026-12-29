@@ -271,7 +271,7 @@ static const commandTip_t cmdTips[] = {
 static command_t cmdTip[SDL_arraysize(cmdTips)];
 
 static bool Cmd_Load(void) {
-    static const int order[LANG_COUNT] = {LANG_EN, LANG_ES, LANG_PT, LANG_RU, LANG_DE, LANG_ZH, LANG_JA};
+    static const int order[LANG_COUNT] = {LANG_EN, LANG_ES, LANG_PT, LANG_RU, LANG_DE, LANG_ZH, LANG_JA, LANG_UK};
     uLongf size;
     z_stream stream;
     char *at, *end;
@@ -333,14 +333,14 @@ static bool Cmd_Load(void) {
                 field[n++] = at + 1;
             }
         }
-        if (n < (int)SDL_arraysize(field)) {
+        if (n < 5) {
             continue;
         }
         c->name = field[0];
         c->def = field[1];
         c->range = field[2];
         c->group = SDL_atoi(field[3]);
-        for (i = 0; i < LANG_COUNT; i++) {
+        for (i = 0; i < n - 4; i++) {
             c->text[order[i]] = field[4 + i];
         }
         cmdCount++;

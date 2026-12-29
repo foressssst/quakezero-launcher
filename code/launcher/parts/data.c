@@ -2775,7 +2775,7 @@ static void Flag_Copy(const char* code, picNew_t* n) {
 }
 
 static void Lang_Flags(void) {
-    static const char* const codes[LANG_COUNT] = {"cl", "us", "br", "ru", "de", "cn", "jp"};
+    static const char* const codes[LANG_COUNT] = {"cl", "us", "br", "ru", "de", "cn", "jp", "ua"};
     int i;
 
     for (i = 0; i < LANG_COUNT; i++) {

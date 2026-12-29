@@ -475,7 +475,7 @@ enum { LINE_BLANK, LINE_HEAD, LINE_TITLE, LINE_BULLET, LINE_TEXT };
 enum { INK_PLAIN, INK_BOLD, INK_CODE };
 enum { VULKAN_PROBING, VULKAN_USABLE, VULKAN_MISSING };
 #define VULKAN_CHECK "--vulkan-check"
-enum { LANG_ES, LANG_EN, LANG_PT, LANG_RU, LANG_DE, LANG_ZH, LANG_JA, LANG_COUNT };
+enum { LANG_ES, LANG_EN, LANG_PT, LANG_RU, LANG_DE, LANG_ZH, LANG_JA, LANG_UK, LANG_COUNT };
 enum { SEEK_ALL, SEEK_PLAYERS, SEEK_CLANS, SEEK_SERVERS, SEEK_TABS };
 enum { FOUND_PLAYER, FOUND_CLAN, FOUND_SERVER, FOUND_ME };
 enum { GO_OPEN, GO_FIRST, GO_SECOND };
@@ -1087,7 +1087,7 @@ static void Ping_Sockets(void);
 
 static const char* textsLang[LANG_COUNT][TXT_COUNT];
 static const char** texts = textsLang[LANG_ES];
-static const char* const langCodes[LANG_COUNT] = {"es", "en", "pt", "ru", "de", "zh", "ja"};
+static const char* const langCodes[LANG_COUNT] = {"es", "en", "pt", "ru", "de", "zh", "ja", "uk"};
 static int lang = LANG_ES;
 static bool langChosen, langOpen;
 static float langHeat;

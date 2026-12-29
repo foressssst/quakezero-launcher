@@ -97,7 +97,7 @@ static int Lang_Detect(void) {
 }
 
 static void Texts_Load(void) {
-    static const unsigned char* const files[LANG_COUNT] = {localeEs, localeEn, localePt, localeRu, localeDe, localeZh, localeJa};
+    static const unsigned char* const files[LANG_COUNT] = {localeEs, localeEn, localePt, localeRu, localeDe, localeZh, localeJa, localeUk};
     char key[64], value[1024];
     int i, l;
 

@@ -102,7 +102,7 @@ configure_file(${SEASON_HEADER}.tmp ${SEASON_HEADER} COPYONLY)
 
 set(LOCALE_HEADER ${CMAKE_CURRENT_BINARY_DIR}/launcher_locales.h)
 file(WRITE ${LOCALE_HEADER}.tmp "")
-foreach(pair "es;localeEs" "en;localeEn" "pt;localePt" "ru;localeRu" "de;localeDe" "zh;localeZh" "ja;localeJa")
+foreach(pair "es;localeEs" "en;localeEn" "pt;localePt" "ru;localeRu" "de;localeDe" "zh;localeZh" "ja;localeJa" "uk;localeUk")
   list(GET pair 0 LOCALE_LANG)
   list(GET pair 1 LOCALE_NAME)
   set(LOCALE_SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/locales/${LOCALE_LANG}.json)
