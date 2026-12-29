@@ -683,6 +683,7 @@ static void Game_Poll(void) {
         gameOpenAt = 0;
         Tray_Game();
         Crash_Check();
+        Rates_Refresh();
         if (SDL_GetTicks() - checkAt >= 600000) {
             checkPending = true;
         }

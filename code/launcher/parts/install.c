@@ -230,6 +230,10 @@ static void Settings_Load(void) {
     favOwn = !SDL_strcmp(word, "1");
     Cfg_Word(text, "favorites_turn", word, sizeof(word));
     frontTurn = !SDL_strcmp(word, "1");
+    Cfg_Word(text, "rating_home", word, sizeof(word));
+    rateHome = SDL_strcmp(word, "0") != 0;
+    Cfg_Word(text, "rating_mode", word, sizeof(word));
+    rateMode = Mode_Index(word);
     Cfg_Word(text, "compact", word, sizeof(word));
     rowsTight = !SDL_strcmp(word, "1");
     Cfg_Word(text, "tray_game", word, sizeof(word));
@@ -322,6 +326,12 @@ static void Settings_Write(const char* root) {
     }
     if (frontTurn) {
         SDL_strlcat(text, "favorites_turn = 1\n", sizeof(text));
+    }
+    if (!rateHome) {
+        SDL_strlcat(text, "rating_home = 0\n", sizeof(text));
+    }
+    if (rateMode >= 0) {
+        SDL_snprintf(text + strlen(text), sizeof(text) - strlen(text), "rating_mode = \"%s\"\n", hubModeId[rateMode]);
     }
     if (rowsTight) {
         SDL_strlcat(text, "compact = 1\n", sizeof(text));

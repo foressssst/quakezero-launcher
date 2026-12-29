@@ -198,7 +198,7 @@ static void Hub_Pics(void) {
         Pic_Want("B:", pl->banner);
         if (Slot_Ready(&slotStats) && hubStats.status == PRO_READY) {
             const hubStats_t* st = &hubStats;
-            int elo = hubSeason < HUB_SEASONS - 1 ? st->elo : pl->rating[hubMode];
+            int elo = hubSeason < HUB_SEASONS - 1 ? st->elo : pl->rates.rating[hubMode];
 
             Pic_Want("i:", hubTierImage[Tier_Of(elo)]);
             for (i = 0; i < st->weaponCount; i++) {
@@ -522,8 +522,16 @@ static bool Hub_Press(int index) {
                 Url_Escape(hubClanSlug, slug, sizeof(slug));
                 SDL_snprintf(url, sizeof(url), SITE "/clanes/%s", slug);
             } else {
-                SDL_snprintf(url, sizeof(url), SITE "/perfil/%s", hubWho);
+                SDL_snprintf(url, sizeof(url), Club_On() ? SITE "/perfil/%s" : SITE, hubWho);
             }
+            SDL_OpenURL(url);
+            return true;
+        }
+        case BTN_HUB_STEAM:
+        case BTN_HUB_QLSTATS: {
+            char url[96];
+
+            SDL_snprintf(url, sizeof(url), index == BTN_HUB_STEAM ? "https://steamcommunity.com/profiles/%s" : QLSTATS "/player/%s", hubWho);
             SDL_OpenURL(url);
             return true;
         }

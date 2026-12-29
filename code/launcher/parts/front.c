@@ -469,4 +469,5 @@ static void Draw_Front(void) {
         Front_Title(l, COL_LEFT, BASE_Y - 172.0f, 640.0f);
     }
     Front_Cover();
+    Draw_Rating();
 }

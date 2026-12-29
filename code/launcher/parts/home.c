@@ -1346,13 +1346,13 @@ static void Draw_More(void) {
 }
 
 static bool Option_On(int i) {
-    const bool on[] = {betaChannel, autoUpdateOn, startupOn, trayOnGame, betaCode[0] && !betaOff, frontTurn, demosOn, qlNameOn};
+    const bool on[] = {betaChannel, autoUpdateOn, startupOn, trayOnGame, betaCode[0] && !betaOff, frontTurn, rateHome, demosOn, qlNameOn};
 
     return i >= OPTS_TOGGLES && on[i - OPTS_TOGGLES];
 }
 
 static void Option_Row(int i, float x, float y, float open, bool armed) {
-    static const int labels[OPTS_ROWS] = {TXT_OPEN_FOLDER, TXT_RUN_SETUP, TXT_REPAIR, TXT_CHECK_NOW, TXT_OPT_COMMANDS, TXT_REPORT_MENU, TXT_BETA, TXT_AUTO_UPDATE, TXT_STARTUP, TXT_TRAY_GAME, TXT_CLOSED_BETA, TXT_FRONT_TURN,
+    static const int labels[OPTS_ROWS] = {TXT_OPEN_FOLDER, TXT_RUN_SETUP, TXT_REPAIR, TXT_CHECK_NOW, TXT_OPT_COMMANDS, TXT_REPORT_MENU, TXT_BETA, TXT_AUTO_UPDATE, TXT_STARTUP, TXT_TRAY_GAME, TXT_CLOSED_BETA, TXT_FRONT_TURN, TXT_RATE_HOME,
 #ifdef _WIN32
                                           TXT_DEMOS_OPEN, TXT_QL_NAME
 #endif
@@ -1373,7 +1373,7 @@ static void Option_Row(int i, float x, float y, float open, bool armed) {
 
 static void Draw_Options(void) {
     static const int heads[4] = {TXT_SET_UPDATES, TXT_SET_GAME, TXT_SET_LAUNCHER, TXT_SET_HELP};
-    static const int groups[4][5] = {{3, 7, 6, 10, -1}, {0, 2, 1, -1, -1}, {8, 9, 11, 12, 13}, {4, 5, -1, -1, -1}};
+    static const int groups[4][6] = {{3, 7, 6, 10, -1, -1}, {0, 2, 1, -1, -1, -1}, {8, 9, 11, 12, 13, 14}, {4, 5, -1, -1, -1, -1}};
     float open = optsHeat * optsHeat * (3.0f - 2.0f * optsHeat), y = 0.0f;
     int g, k;
 
@@ -1391,7 +1391,7 @@ static void Draw_Options(void) {
             Draw_Caps(FONT_SV_HEAD, x + 14.0f, y + Menu_Drop(open) + OPTS_HEAD * 0.5f + 2.0f, Col_Alpha(COL_W70, open), T(heads[g]), 1.1f);
         }
         y += OPTS_HEAD;
-        for (k = 0; k < 5; k++) {
+        for (k = 0; k < 6; k++) {
             if (groups[g][k] >= 0 && groups[g][k] < OPTS_ROWS) {
                 Option_Row(groups[g][k], x, y, open, groups[g][k] == 1 && setupArmed);
                 y += OPTS_ROW;

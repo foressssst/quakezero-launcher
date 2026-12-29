@@ -336,9 +336,13 @@ typedef struct {
     Uint32 titleColor;
     int hue, sinceMonth, sinceYear;
     bool clan, registered;
-    int rating[HUB_MODES], wins[HUB_MODES], losses[HUB_MODES], draws[HUB_MODES], games[HUB_MODES];
-    bool rated[HUB_MODES];
+    rates_t rates;
 } hubPlayer_t;
+
+typedef struct {
+    int status;
+    rates_t rates;
+} qlRates_t;
 
 typedef struct {
     int status;
@@ -478,7 +482,6 @@ typedef struct {
     Uint32 p1, p2, p3, p4, ink, ink2, gold;
 } tone_t;
 
-static const char* const hubModeId[HUB_MODES] = {"ca", "duel", "ctf", "ffa", "tdm", "ad", "ft", "dom"};
 static const char* const hubModeName[HUB_MODES] = {"CA", "Duel", "CTF", "FFA", "TDM", "AD", "FT", "DOM"};
 static const int hubRankModes[HUB_RANK_MODES] = {0, 2, 1, 4, 3};
 static const int hubClanModes[5] = {0, 1, 4, 2, 3};
@@ -560,6 +563,7 @@ static slot_t slotProDemos = {NULL, {0}, "", "", "", Hub_LoadDemos, &hubProDemos
 static void Hub_LoadClans(const char* key, void* out);
 static void Hub_LoadClan(const char* key, void* out);
 static void Hub_LoadFind(const char* key, void* out);
+static void Hub_LoadRates(const char* key, void* out);
 static void Url_Escape(const char* in, char* out, size_t size);
 static hubClans_t hubClans, hubClansNext;
 static hubClanPage_t hubClan, hubClanNext;
@@ -567,7 +571,10 @@ static hubFind_t hubFind, hubFindNext;
 static slot_t slotClans = {NULL, {0}, "", "", "", Hub_LoadClans, &hubClansNext, &hubClans, sizeof(hubClans), "hubclans"};
 static slot_t slotClan = {NULL, {0}, "", "", "", Hub_LoadClan, &hubClanNext, &hubClan, sizeof(hubClan), "hubclan"};
 static slot_t slotFind = {NULL, {0}, "", "", "", Hub_LoadFind, &hubFindNext, &hubFind, sizeof(hubFind), "hubfind"};
-static slot_t* const hubSlots[10] = {&slotPlayer, &slotStats, &slotGames, &slotMatch, &slotRank, &slotDemos, &slotProDemos, &slotClans, &slotClan, &slotFind};
+static qlRates_t qlMine, qlMineNext, qlSeen, qlSeenNext;
+static slot_t slotMine = {NULL, {0}, "", "", "", Hub_LoadRates, &qlMineNext, &qlMine, sizeof(qlMine), "qlmine"};
+static slot_t slotSeen = {NULL, {0}, "", "", "", Hub_LoadRates, &qlSeenNext, &qlSeen, sizeof(qlSeen), "qlseen"};
+static slot_t* const hubSlots[12] = {&slotPlayer, &slotStats, &slotGames, &slotMatch, &slotRank, &slotDemos, &slotProDemos, &slotClans, &slotClan, &slotFind, &slotMine, &slotSeen};
 static char hubClanSlug[64], findText[64], findAsk[64];
 static int hubClanFrom = HUB_CLANS;
 static int hubClansMode, hubClanMode;
@@ -767,14 +774,110 @@ static int Mode_Index(const char* id) {
     return -1;
 }
 
+static void Num_Text(int n, char* out, size_t size) {
+    char digits[24];
+    int len, i, k = 0;
+
+    SDL_snprintf(digits, sizeof(digits), "%d", n < 0 ? -n : n);
+    len = (int)SDL_strlen(digits);
+    if (n < 0 && size > 1) {
+        out[k++] = '-';
+    }
+    for (i = 0; i < len && k < (int)size - 2; i++) {
+        if (i && (len - i) % 3 == 0) {
+            out[k++] = '.';
+        }
+        out[k++] = digits[i];
+    }
+    out[k] = '\0';
+}
+
+static int Tier_Of(int elo) {
+    int i;
+
+    for (i = 0; i < 7; i++) {
+        if (elo >= hubTierMin[i]) {
+            return i;
+        }
+    }
+    return 7;
+}
+
+static void Rates_Read(const char* text, rates_t* r) {
+    char item[1024], value[32];
+    const char *end, *p = Json_Array(text, "\"ratings\"", &end);
+    int m;
+
+    while ((p = Json_Item(p, end, item, sizeof(item))) != NULL) {
+        Json_Text(Json_Value(item, "\"gameType\""), value, sizeof(value));
+        m = Mode_Index(value);
+        if (m >= 0) {
+            r->rating[m] = Json_Int(item, "\"rating\"", &r->rated[m]);
+            r->games[m] = Json_Int(item, "\"games\"", NULL);
+            r->wins[m] = Json_Int(item, "\"wins\"", NULL);
+            r->losses[m] = Json_Int(item, "\"losses\"", NULL);
+            r->draws[m] = Json_Int(item, "\"draws\"", NULL);
+        }
+    }
+}
+
+#ifdef LAUNCHER_SHOT
+static bool Shot_Text(const char* option, char* text, size_t size) {
+    const char* path = SDL_getenv(option);
+    size_t n = 0;
+    char* data = path && path[0] ? SDL_LoadFile(path, &n) : NULL;
+
+    text[0] = '\0';
+    if (data) {
+        SDL_strlcpy(text, data, size);
+        SDL_free(data);
+    }
+    return n > 0;
+}
+
+static bool Rates_Fetch(const char* id, char* text, int size) {
+    (void)id;
+    return Shot_Text("LAUNCHER_QLSTATS", text, (size_t)size);
+}
+#else
+static bool Rates_Fetch(const char* id, char* text, int size) {
+    char url[96];
+
+    SDL_snprintf(url, sizeof(url), QLSTATS "/glicko/%s", id);
+    return Http_Get(url, text, size);
+}
+#endif
+
+static void Hub_LoadRates(const char* key, void* out) {
+    qlRates_t* q = out;
+    char text[4096], item[256], name[16];
+    int m;
+
+    q->status = PRO_FAILED;
+    if (!Rates_Fetch(key, text, sizeof(text)) || !Json_Value(text, "\"players\"")) {
+        return;
+    }
+    q->status = PRO_MISSING;
+    for (m = 0; m < HUB_MODES; m++) {
+        SDL_snprintf(name, sizeof(name), "\"%s\"", hubModeId[m]);
+        Json_Cut(text, name, item, sizeof(item));
+        q->rates.games[m] = Json_Int(item, "\"games\"", NULL);
+        q->rates.rating[m] = Json_Int(item, "\"r\"", &q->rates.rated[m]);
+        q->rates.spread[m] = Json_Int(item, "\"rd\"", NULL);
+        q->rates.rated[m] &= q->rates.games[m] > 0;
+        if (q->rates.rated[m]) {
+            q->status = PRO_READY;
+        }
+    }
+}
+
 static void Hub_LoadPlayer(const char* key, void* out) {
     hubPlayer_t* pl = out;
-    char url[256], sub[2048], item[1024], value[256];
+    char url[256], sub[2048], value[256];
     char* text = malloc(HUB_TEXT);
-    const char *p, *end;
     SDL_DateTime dt;
     bool have;
-    int m;
+    int hue;
 
     pl->status = PRO_FAILED;
     pl->hue = -1;
@@ -806,20 +909,7 @@ static void Hub_LoadPlayer(const char* key, void* out) {
     if (sub[0]) {
         Json_Text(Json_Value(sub, "\"bio\""), pl->bio, sizeof(pl->bio));
     }
-    p = Json_Array(text, "\"ratings\"", &end);
-    while ((p = Json_Item(p, end, item, sizeof(item))) != NULL) {
-        Json_Text(Json_Value(item, "\"gameType\""), value, sizeof(value));
-        m = Mode_Index(value);
-        if (m < 0) {
-            continue;
-        }
-        pl->rating[m] = Json_Int(item, "\"rating\"", &have);
-        pl->rated[m] = have;
-        pl->games[m] = Json_Int(item, "\"games\"", NULL);
-        pl->wins[m] = Json_Int(item, "\"wins\"", NULL);
-        pl->losses[m] = Json_Int(item, "\"losses\"", NULL);
-        pl->draws[m] = Json_Int(item, "\"draws\"", NULL);
-    }
+    Rates_Read(text, &pl->rates);
     Json_Text(Json_Value(text, "\"coloredName\""), pl->raw, sizeof(pl->raw));
     if (!pl->raw[0]) {
         Json_Text(Json_Value(text, "\"username\""), pl->raw, sizeof(pl->raw));
@@ -839,11 +929,11 @@ static void Hub_LoadPlayer(const char* key, void* out) {
         pl->sinceYear = dt.year;
     }
     pl->registered = !Json_Value(text, "\"isRegistered\":false");
-    m = Json_Int(text, "\"profileHueEfectivo\"", &have);
+    hue = Json_Int(text, "\"profileHueEfectivo\"", &have);
     if (!have) {
-        m = Json_Int(text, "\"profileHue\"", &have);
+        hue = Json_Int(text, "\"profileHue\"", &have);
     }
-    pl->hue = have ? m : -1;
+    pl->hue = have ? hue : -1;
     SDL_snprintf(url, sizeof(url), SITE "/api/qz/identidad?steamIds=%s", key);
     if (Http_Get(url, text, HUB_TEXT)) {
         Identity_Line(text, key, pl->avatar, sizeof(pl->avatar), pl->clan ? pl->flag : NULL, sizeof(pl->flag));
@@ -1768,19 +1858,22 @@ static bool Hub_Warming(void) {
     return hubFonts && !slotRank.at && !gameProcess && Club_On();
 }
 
+static void Rates_Want(void);
+
 static void Hub_Want(void) {
     int i;
 
     for (i = 0; i < (int)SDL_arraysize(hubSlots); i++) {
         hubSlots[i]->want[0] = '\0';
     }
+    Rates_Want();
     if (!hubOpen) {
         if (Hub_Warming()) {
             Rank_Want();
         }
         return;
     }
-    if (hubWho[0]) {
+    if (hubWho[0] && Club_On()) {
         SDL_strlcpy(slotPlayer.want, hubWho, sizeof(slotPlayer.want));
         if (hubTab == HUB_PROFILE) {
             SDL_snprintf(slotStats.want, sizeof(slotStats.want), "%s|%s|%s", hubWho, hubModeId[hubMode], hubSeasonId[hubSeason]);
@@ -2599,7 +2692,7 @@ static bool Me_Find(char* out, size_t size) {
     return Steam_IdValid(out);
 }
 
-static bool Me_Linked(const char* id) {
+static bool Me_Linked(const char* id, rates_t* rates) {
     char url[128];
     char* text = malloc(HUB_TEXT);
     bool linked;
@@ -2609,6 +2702,14 @@ static bool Me_Linked(const char* id) {
     }
     SDL_snprintf(url, sizeof(url), SITE "/api/player/%s", id);
     linked = Http_Get(url, text, HUB_TEXT) && SDL_strstr(text, "\"isRegistered\":true");
+#ifdef LAUNCHER_SHOT
+    if (SDL_getenv("LAUNCHER_ELO")) {
+        Shot_Text("LAUNCHER_ELO", text, HUB_TEXT);
+    }
+#endif
+    if (linked) {
+        Rates_Read(text, rates);
+    }
     free(text);
     return linked;
 }
@@ -2627,7 +2728,7 @@ static int SDLCALL Me_Thread(void* unused) {
     if (Me_Find(meNext.steamId, sizeof(meNext.steamId))) {
         Profile_Load(&meNext);
         if (meNext.status == PRO_READY) {
-            meNext.linked = Me_Linked(meNext.steamId);
+            meNext.linked = Me_Linked(meNext.steamId, &meNext.rates);
         }
     } else {
         meNext.status = PRO_MISSING;
@@ -2650,7 +2751,9 @@ static void Profile_Poll(void) {
     if (SDL_GetAtomicInt(&meState) == 2) {
         SDL_WaitThread(meThread, NULL);
         meThread = NULL;
-        meProfile = meNext;
+        if (meNext.status == PRO_READY || meProfile.status != PRO_READY) {
+            meProfile = meNext;
+        }
         SDL_SetAtomicInt(&meState, 0);
     }
 }
@@ -2870,6 +2973,11 @@ static void Pics_Poll(void) {
     }
     if (Club_On()) {
         Pic_Want("a:", meProfile.avatar);
+        for (i = 0; rateHome && !hubOpen && i < HUB_MODES; i++) {
+            if (meProfile.rates.rated[i] && meProfile.rates.games[i] > 0) {
+                Pic_Want("i:", hubTierImage[Tier_Of(meProfile.rates.rating[i])]);
+            }
+        }
     }
     Hub_Pics();
     Seek_Pics();

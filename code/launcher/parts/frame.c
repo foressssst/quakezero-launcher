@@ -476,6 +476,11 @@ static void Option_Pick(int i) {
             optsOpen = true;
             break;
         case 12:
+            rateHome = !rateHome;
+            Settings_Save();
+            optsOpen = true;
+            break;
+        case 13:
             Demos_Set(!demosOn);
             demosOn = Demos_On();
             optsOpen = true;
@@ -638,6 +643,10 @@ static bool Button_Press(int index) {
         Fr_InviteSend(boxInviteId[index - BTN_INV_0]);
         return false;
     }
+    if (index >= BTN_RATE_0 && index <= BTN_RATE_LAST) {
+        Rates_Choose(index - BTN_RATE_0);
+        return false;
+    }
     if (index >= BTN_PLR_0 && index <= BTN_PLR_LAST) {
         if (index - BTN_PLR_0 < liveCount && Club_On()) {
             Hub_Open(HUB_PROFILE, livePlayers[index - BTN_PLR_0].steamId);
@@ -645,17 +654,12 @@ static bool Button_Press(int index) {
         return false;
     }
     switch (index) {
-        case BTN_ME: {
-            char id[24], url[96];
+        case BTN_ME:
+        case BTN_RATE: {
+            char id[24];
 
-            if (!Me_SteamId(id, sizeof(id))) {
-                break;
-            }
-            if (Club_On()) {
+            if (Me_SteamId(id, sizeof(id))) {
                 Hub_Open(HUB_PROFILE, id);
-            } else {
-                SDL_snprintf(url, sizeof(url), "https://steamcommunity.com/profiles/%s", id);
-                SDL_OpenURL(url);
             }
             break;
         }

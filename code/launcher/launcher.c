@@ -140,9 +140,9 @@
 #define SORT_NAME 15
 #define CLOSE_ICON 12.0f
 #ifdef _WIN32
-#define OPTS_ROWS 14
+#define OPTS_ROWS 15
 #else
-#define OPTS_ROWS 12
+#define OPTS_ROWS 13
 #endif
 #define CMD_GROUPS 9
 #define CMD_SIDE 236.0f
@@ -159,7 +159,7 @@
 #define SWITCH_W 30.0f
 #define SWITCH_H 18.0f
 #define OPTS_HEAD 36.0f
-#define OPTS_LINES 7
+#define OPTS_LINES 8
 #define OPTS_W (OPTS_COL * 2.0f + MENU_PAD * 5.0f)
 #define OPTS_ROW 40.0f
 #define OPTS_GAP 10.0f
@@ -216,6 +216,7 @@
 #define LIVE_API "https://www.quakeclub.com/api/server-live/"
 #define SITE_SERVER "https://www.quakeclub.com/browser/"
 #define SITE "https://www.quakeclub.com"
+#define QLSTATS "https://qlstats.net"
 #define PRO_TEXT 0x40000
 #define HUB_X COL_X
 #define HUB_W COL_W
@@ -227,6 +228,7 @@
 #define HUB_SECTION 40.0f
 #define HUB_R 20.0f
 #define HUB_MODES 8
+#define RATE_MODES 5
 #define HUB_SEASONS 3
 #define HUB_RANK_MODES 5
 #define HUB_ELO_MAX 400
@@ -498,6 +500,9 @@ enum {
     BTN_OPT_C,
     BTN_OPT_D,
     BTN_ME,
+    BTN_RATE_0,
+    BTN_RATE_LAST = BTN_RATE_0 + RATE_MODES - 1,
+    BTN_RATE,
     BTN_SEARCH,
     BTN_LOGO,
     BTN_DISCORD,
@@ -532,6 +537,8 @@ enum {
     BTN_HUB_CLOSE,
     BTN_HUB_TIGHT,
     BTN_HUB_SITE,
+    BTN_HUB_STEAM,
+    BTN_HUB_QLSTATS,
     BTN_HUB_MODE_0,
     BTN_HUB_SEASON_0 = BTN_HUB_MODE_0 + SRV_TABS,
     BTN_HUB_SUB_0 = BTN_HUB_SEASON_0 + HUB_SEASONS,
@@ -882,7 +889,12 @@ typedef struct {
     bool done;
 } pic_t;
 typedef struct {
+    int rating[HUB_MODES], spread[HUB_MODES], games[HUB_MODES], wins[HUB_MODES], losses[HUB_MODES], draws[HUB_MODES];
+    bool rated[HUB_MODES];
+} rates_t;
+typedef struct {
     char steamId[24], raw[128], title[96], country[4], clanTag[24], clanName[96], avatar[200], banner[200], flag[200], thumb[200];
+    rates_t rates;
     Uint32 titleColor;
     int status, elo, rank, total, left, kind;
     float kd, lg, rg;
@@ -945,9 +957,14 @@ static live_t frontLive;
 static char frontAsked[48];
 static Uint64 frontAskedAt;
 static float frontHeat, frontDim;
-static bool frontClub, frontTurn;
+static bool frontClub, frontTurn, rateHome = true;
+static int rateMode = -1;
+static const char* const hubModeId[HUB_MODES] = {"ca", "duel", "ctf", "ffa", "tdm", "ad", "ft", "dom"};
+static int Mode_Index(const char* id);
+static void Rates_Refresh(void);
 static Uint64 frontTurnAt;
 static bool Front_Due(void);
+static bool Front_Art(void);
 static const listed_t* Front_Server(void);
 static int liveCount, liveNextCount, liveScore[2], liveNextScore[2], boxWant;
 static char liveGame[24], liveNextGame[24], liveNextAddr[48];
@@ -1101,9 +1118,11 @@ static unsigned Rd32(const unsigned char* p) {
 #include "parts/app.c"
 #include "parts/home.c"
 #include "parts/notes.c"
+#include "parts/rating.c"
 #include "parts/front.c"
 #include "parts/sort.c"
 #include "parts/hub_views.c"
+#include "parts/hub_rating.c"
 #include "parts/servers.c"
 #include "parts/matches.c"
 #include "parts/hub.c"

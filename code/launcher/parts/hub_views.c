@@ -84,24 +84,6 @@ static bool Hub_Visible(float y, float h) {
     return y + h > hubClipTop && y < hubClipBottom;
 }
 
-static void Num_Text(int n, char* out, size_t size) {
-    char digits[24];
-    int len, i, k = 0;
-
-    SDL_snprintf(digits, sizeof(digits), "%d", n < 0 ? -n : n);
-    len = (int)SDL_strlen(digits);
-    if (n < 0 && size > 1) {
-        out[k++] = '-';
-    }
-    for (i = 0; i < len && k < (int)size - 2; i++) {
-        if (i && (len - i) % 3 == 0) {
-            out[k++] = '.';
-        }
-        out[k++] = digits[i];
-    }
-    out[k] = '\0';
-}
-
 static void Acc_Text(float acc, char* out, size_t size) {
     char* comma;
 
@@ -113,17 +95,6 @@ static void Acc_Text(float acc, char* out, size_t size) {
             *comma = '\0';
         }
     }
-}
-
-static int Tier_Of(int elo) {
-    int i;
-
-    for (i = 0; i < 7; i++) {
-        if (elo >= hubTierMin[i]) {
-            return i;
-        }
-    }
-    return 7;
 }
 
 static const char* Map_Title(const char* map) {
@@ -503,10 +474,10 @@ static float Hub_StatsCard(float y) {
         losses = st->losses;
         draws = st->draws;
     } else {
-        elo = pl->rating[hubMode];
-        wins = pl->wins[hubMode];
-        losses = pl->losses[hubMode];
-        draws = pl->draws[hubMode];
+        elo = pl->rates.rating[hubMode];
+        wins = pl->rates.wins[hubMode];
+        losses = pl->rates.losses[hubMode];
+        draws = pl->rates.draws[hubMode];
     }
     games = wins + losses + draws;
     rate = games > 0 ? (int)SDL_floorf((float)wins * 100.0f / (float)games + 0.5f) : 0;
@@ -989,6 +960,9 @@ static float Hub_Status(float y, const slot_t* s, int failText) {
     return Hub_Note(y, T(status == PRO_MISSING ? TXT_PRO_MISSING : failText));
 }
 
+static float Hub_SeenView(float y);
+static float Rate_Card(float y);
+
 static float Hub_ProfileView(float y) {
     static const char* modes[HUB_MODES];
     static const char* seasons[HUB_SEASONS];
@@ -998,6 +972,9 @@ static float Hub_ProfileView(float y) {
 
     if (!hubWho[0]) {
         return Hub_Note(y, T(TXT_PRO_MISSING));
+    }
+    if (!Club_On() || (Slot_Ready(&slotPlayer) && hubPlayer.status == PRO_MISSING)) {
+        return Hub_SeenView(y);
     }
     if (!Slot_Ready(&slotPlayer) || hubPlayer.status != PRO_READY) {
         return Hub_Status(y, &slotPlayer, TXT_PRO_FAILED);
@@ -1026,7 +1003,8 @@ static float Hub_ProfileView(float y) {
     y = Hub_HistoryCard(y) + HUB_SECTION;
     y = Hub_IconsCard(y, false) + HUB_SECTION;
     y = Hub_IconsCard(y, true) + HUB_SECTION;
-    return Hub_ProDemos(Hub_RecentCard(y));
+    y = Hub_ProDemos(Hub_RecentCard(y));
+    return Rate_Card(y);
 }
 
 static float Hub_Pages(float y, int page, int pages) {
