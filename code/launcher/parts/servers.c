@@ -65,13 +65,15 @@ static int World_Sample(void) {
 #endif
 
 #define PING_MAX 1400
-#define PING_BURST 20
+#define PING_BURST 5
+#define PING_PASSES 2
 #define PING_CLUB_EVERY 20000
 #define PING_STATUS 1399
 
 typedef struct {
     Uint64 key, sent;
-    int ping, humans, arena;
+    int ping, humans, arena, passes;
+    bool status;
     char need[24];
 } pingJob_t;
 
@@ -387,7 +389,9 @@ static int SDLCALL Ping_Thread(void* unused) {
                 for (i = 0; i < PING_BURST && next < pingJobCount; i++, next++) {
                     pingJobs[next].sent = now;
                     Ping_Send(s, pingJobs[next].key, ask, (int)sizeof(ask));
-                    Ping_Send(s, pingJobs[next].key, status, (int)sizeof(status) - 1);
+                    if (pingJobs[next].status) {
+                        Ping_Send(s, pingJobs[next].key, status, (int)sizeof(status) - 1);
+                    }
                 }
                 last = now;
             }
@@ -412,13 +416,21 @@ static int SDLCALL Ping_Thread(void* unused) {
 
 static void Ping_Merge(void) {
     int i, old = pingKnownCount;
+    bool more = false;
 
     for (i = 0; i < pingJobCount; i++) {
         pingJob_t* known = Ping_Find(pingJobs[i].key, old);
 
+        pingJobs[i].passes++;
+        more = more || pingJobs[i].passes < PING_PASSES;
         if (known) {
-            known->ping = pingJobs[i].ping;
-            known->humans = pingJobs[i].humans;
+            if (pingJobs[i].ping >= 0) {
+                known->ping = known->passes && known->ping >= 0 ? SDL_min(known->ping, pingJobs[i].ping) : pingJobs[i].ping;
+                known->humans = pingJobs[i].humans;
+            } else if (!known->passes) {
+                known->ping = known->humans = -1;
+            }
+            known->passes = pingJobs[i].passes;
             if (pingJobs[i].arena >= 0) {
                 known->arena = pingJobs[i].arena;
             }
@@ -430,6 +442,9 @@ static void Ping_Merge(void) {
         }
     }
     SDL_qsort(pingKnown, (size_t)pingKnownCount, sizeof(pingKnown[0]), Ping_Order);
+    if (more) {
+        Wake();
+    }
 }
 
 #ifdef _WIN32
@@ -447,7 +462,7 @@ static void Ping_Want(Uint64 every) {
     Uint64 now = SDL_GetTicks(), key;
     int i, state = SDL_GetAtomicInt(&pingState);
     SDL_Thread* thread;
-    bool all, club;
+    bool busy, all, club;
 
     if (state == 1 || gameProcess) {
         return;
@@ -458,13 +473,24 @@ static void Ping_Want(Uint64 every) {
         srvAt = 0;
         return;
     }
+    busy = SteamW_State() == STEAMW_LOADING;
     all = !pingAt || now - pingAt >= every;
     club = !pingClubAt || now - pingClubAt >= PING_CLUB_EVERY;
+    for (i = 0; all && i < pingKnownCount; i++) {
+        pingKnown[i].passes = 0;
+    }
     pingJobCount = 0;
     for (i = 0; i < srvCount && pingJobCount < PING_MAX; i++) {
+        const pingJob_t* known;
+        bool ours;
+
         key = Ping_Key(srvList[i].s.addr);
-        if (key && (all || (club && Srv_Club(srvList[i].s.addr) >= 0) || !Ping_Find(key, pingKnownCount))) {
+        known = Ping_Find(key, pingKnownCount);
+        ours = Srv_Club(srvList[i].s.addr) >= 0;
+        if (key && (busy ? ours && !known : !known || known->passes < PING_PASSES || (club && ours))) {
             pingJobs[pingJobCount].key = key;
+            pingJobs[pingJobCount].passes = known ? known->passes : 0;
+            pingJobs[pingJobCount].status = ours || pingJobs[pingJobCount].passes == 1;
             pingJobs[pingJobCount].sent = 0;
             pingJobs[pingJobCount].ping = -1;
             pingJobs[pingJobCount].humans = -1;
@@ -588,6 +614,9 @@ static void Srv_Build(void) {
             l->s.max = w->max;
         }
         Srv_Live(l);
+        if (w->ping > 0 && (l->ping < 0 || w->ping < l->ping)) {
+            l->ping = w->ping;
+        }
 #ifdef LAUNCHER_SHOT
         if (World_Fake()) {
             l->ping = w->ping;
