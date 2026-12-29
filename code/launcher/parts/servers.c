@@ -1395,7 +1395,7 @@ static float Hub_ServersView(float y) {
 }
 
 static void Hub_ManName(const hubMan_t* man, float x, float mid, float width) {
-    float nx = Hub_Badges(man->raw, man->avatar, man->country, man->clan, man->clanPic, man->clanTag, x, mid);
+    float nx = Hub_Badges(man->steamId, man->raw, man->avatar, man->country, man->clan, man->clanPic, man->clanTag, x, mid);
 
     Draw_NameFit(FONT_HUB_MANNAME, nx, mid, tone.ink, man->raw, 0.65f, x + width - nx);
 }

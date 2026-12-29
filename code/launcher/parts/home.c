@@ -1444,42 +1444,117 @@ static float Draw_Button(int index, float x, float y, const char* text, bool pri
     return Draw_ButtonPad(index, x, y, text, primary, ready, 20.0f);
 }
 
-static Uint32 Col_Hue(const char* name) {
-    float c = (1.0f - SDL_fabsf(2.0f * 0.22f - 1.0f)) * 0.32f, m = 0.22f - c * 0.5f, h, x, r, g, b;
-    unsigned hue = 0;
-    int k;
+static frAvatar_t* Fr_Avatar(Uint64 id);
+static void Fr_Icon(float x, float mid, Uint32 rgba);
 
-    for (; *name; name++) {
-        hue = (hue * 31u + (unsigned char)*name) % 360u;
+static const char* const faceModels[] = {"anarki", "biker", "bitterman", "bones", "crash", "doom", "grunt", "hunter", "james", "janet", "keel", "klesk", "lucy",
+                                         "major", "mynx", "orbb", "ranger", "razor", "sarge", "slash", "sorlag", "tankjr", "uriel", "visor", "xaero"};
+static Uint32 faceAsked;
+
+static void Face_Pics(void) {
+    int i;
+
+    for (i = 0; i < (int)SDL_arraysize(faceModels); i++) {
+        if (faceAsked & (1u << i)) {
+            Pic_Want("m:", faceModels[i]);
+        }
     }
-    h = (float)hue / 60.0f;
-    x = c * (1.0f - SDL_fabsf(SDL_fmodf(h, 2.0f) - 1.0f));
-    k = (int)h;
-    r = k == 0 || k == 5 ? c : k == 1 || k == 4 ? x : 0.0f;
-    g = k == 1 || k == 2 ? c : k == 0 || k == 3 ? x : 0.0f;
-    b = k == 3 || k == 4 ? c : k == 2 || k == 5 ? x : 0.0f;
-    return ((Uint32)((r + m) * 255.0f + 0.5f) << 24) | ((Uint32)((g + m) * 255.0f + 0.5f) << 16) | ((Uint32)((b + m) * 255.0f + 0.5f) << 8) | 0xFFu;
+}
+
+static const frAvatar_t* Steam_Face(const char* steamId, bool big) {
+    Uint64 id = Steam_IdValid(steamId) ? (Uint64)SDL_strtoull(steamId, NULL, 10) : 0;
+    const frAvatar_t* av = id ? Fr_Avatar(id) : NULL;
+    int slot, i, last = STEAMF_FACES;
+
+    if (!id || (av && av->img.tex && !big)) {
+        return av;
+    }
+    slot = SteamF_Face(id, big);
+    i = SDL_max(slot, 0);
+    last = slot < 0 ? last : slot + 1;
+    for (; i < last; i++) {
+        if (steamFaces[i].id == id && steamFaces[i].big == big && steamFaces[i].img.tex) {
+            return &steamFaces[i];
+        }
+    }
+    return av && av->img.tex ? av : NULL;
+}
+
+static void Face_Blank(const char* name, float x, float y, float side, float radius, float level) {
+    char key[sizeof(pics[0].key)], clean[96];
+    unsigned pick = 0;
+    const pic_t* pic;
+    const char* p;
+
+    Name_Plain(name, clean, sizeof(clean));
+    Draw_Round(x, y, side, side, radius, Col_Mix(COL_PAGE, COL_P1, level));
+    for (p = clean; *p; p++) {
+        pick = pick * 31u + (unsigned char)*p;
+    }
+    pick %= SDL_arraysize(faceModels);
+    faceAsked |= 1u << pick;
+    SDL_snprintf(key, sizeof(key), "m:%s", faceModels[pick]);
+    pic = Pic_Find(key);
+    if (pic && pic->img.tex) {
+        Draw_RoundImage(&pic->img, x, y, side, side, radius, Col_Gray(level, pic->heat));
+    }
+}
+
+static void Face_Draw(const char* name, const char* avatar, const char* steamId, float x, float y, float side, float radius, float level) {
+    bool big = side > 40.0f;
+    char key[sizeof(pics[0].key)];
+    const pic_t* pic;
+    const image_t* img = NULL;
+    float lit = 0.0f;
+    bool wait = false;
+
+    avatar = SDL_strstr(avatar, FACE_GENERIC) ? "" : avatar;
+    SDL_snprintf(key, sizeof(key), "%s%s", big ? "A:" : "a:", avatar);
+    pic = avatar[0] ? Pic_Find(key) : NULL;
+    if (pic && pic->img.tex) {
+        img = &pic->img;
+        lit = pic->heat;
+    } else if (!avatar[0] || (pic ? pic->done : picCount >= PIC_MAX)) {
+        const frAvatar_t* av = Steam_Face(steamId, big);
+
+        if (av) {
+            img = &av->img;
+            lit = av->heat;
+        } else {
+            wait = Steam_IdValid(steamId) && SteamF_FaceWait(SDL_strtoull(steamId, NULL, 10), big);
+        }
+    } else {
+        wait = true;
+    }
+    if (img || wait) {
+        Draw_Round(x, y, side, side, radius, Col_Mix(COL_PAGE, COL_P2, level));
+    } else {
+        Face_Blank(name, x, y, side, radius, level);
+    }
+    if (img) {
+        Draw_RoundImage(img, x, y, side, side, radius, Col_Gray(level, lit));
+    }
 }
 
 static void Player_Face(const player_t* pl, float x, float mid) {
-    char key[sizeof(pics[0].key)], initial[2] = {'?', '\0'};
-    const pic_t* pic;
-    const char* c;
+    Face_Draw(pl->raw[0] ? pl->raw : pl->name, pl->avatar, pl->steamId, x, mid - 12.0f, 24.0f, 6.0f, 1.0f);
+}
 
-    SDL_snprintf(key, sizeof(key), "a:%s", pl->avatar);
-    pic = pl->avatar[0] ? Pic_Find(key) : NULL;
+static float Clan_Badge(const char* url, const char* clanTag, float x, float mid) {
+    char key[sizeof(pics[0].key)];
+    const pic_t* pic;
+
+    SDL_snprintf(key, sizeof(key), "c:%s", url[0] ? url : CLAN_DEFAULT);
+    pic = Pic_Find(key);
+    Draw_Round(x, mid - 7.0f, 28.0f, 14.0f, 4.0f, COL_P3);
     if (pic && pic->img.tex) {
-        Draw_RoundImage(&pic->img, x, mid - 12.0f, 24.0f, 24.0f, 6.0f, Col_Gray(1.0f, pic->heat));
-        return;
+        Draw_RoundImage(&pic->img, x, mid - 7.0f, 28.0f, 14.0f, 4.0f, Col_Gray(1.0f, pic->heat));
+    } else if (pic && pic->done) {
+        const char* tag = Text_Fit(FONT_TINY, Text_Upper(clanTag), 24.0f);
+
+        Draw_Text(FONT_TINY, x + (28.0f - Text_Width(FONT_TINY, tag, -1)) * 0.5f, Text_Mid(FONT_TINY, mid), COL_W85, tag, -1);
     }
-    for (c = pl->name; *c; c++) {
-        if (SDL_isalnum((unsigned char)*c)) {
-            initial[0] = (char)SDL_toupper((unsigned char)*c);
-            break;
-        }
-    }
-    Draw_Round(x, mid - 12.0f, 24.0f, 24.0f, 6.0f, Col_Hue(pl->name));
-    Draw_Text(FONT_TINY, x + (24.0f - Text_Width(FONT_TINY, initial, -1)) * 0.5f, Text_Mid(FONT_TINY, mid), Col_Alpha(COL_WHITE, 0.7f), initial, -1);
+    return 36.0f;
 }
 
 static float Player_Badges(const player_t* pl, float x, float mid) {
@@ -1497,17 +1572,7 @@ static float Player_Badges(const player_t* pl, float x, float mid) {
         }
     }
     if (pl->clan) {
-        SDL_snprintf(key, sizeof(key), "c:%s", pl->clanPic[0] ? pl->clanPic : CLAN_DEFAULT);
-        pic = Pic_Find(key);
-        Draw_Round(x, mid - 7.0f, 28.0f, 14.0f, 4.0f, COL_P3);
-        if (pic && pic->img.tex) {
-            Draw_RoundImage(&pic->img, x, mid - 7.0f, 28.0f, 14.0f, 4.0f, Col_Gray(1.0f, pic->heat));
-        } else if (pic && pic->done) {
-            const char* tag = Text_Fit(FONT_TINY, Text_Upper(pl->clanTag), 24.0f);
-
-            Draw_Text(FONT_TINY, x + (28.0f - Text_Width(FONT_TINY, tag, -1)) * 0.5f, Text_Mid(FONT_TINY, mid), COL_W85, tag, -1);
-        }
-        x += 36.0f;
+        x += Clan_Badge(pl->clanPic, pl->clanTag, x, mid);
     }
     return x;
 }
@@ -1811,8 +1876,6 @@ static void Draw_Box(void) {
 }
 
 
-static frAvatar_t* Fr_Avatar(Uint64 id);
-
 static bool Me_SteamId(char* out, size_t size) {
     Uint64 id = SteamF_Me();
 
@@ -1824,33 +1887,13 @@ static bool Me_SteamId(char* out, size_t size) {
     return id && Steam_IdValid(out);
 }
 
-static void Fr_Icon(float x, float mid, Uint32 rgba);
-
 static void Me_Face(const char* id, float x, float y) {
-    char key[sizeof(pics[0].key)], first[8];
-    const frAvatar_t* av = Fr_Avatar(SDL_strtoull(id, NULL, 10));
-    const pic_t* pic = NULL;
-    const char *q = frMeName, *up;
-
-    if (meProfile.avatar[0]) {
-        SDL_snprintf(key, sizeof(key), "a:%s", meProfile.avatar);
-        pic = Pic_Find(key);
+    if (!meProfile.avatar[0] && !Steam_IdValid(id) && !frMeName[0]) {
+        Draw_Round(x, y, TOP_FACE, TOP_FACE, ITEM_R, COL_P4);
+        Fr_Icon(x + (TOP_FACE - 18.0f) * 0.5f, y + TOP_FACE * 0.5f, COL_W85);
+        return;
     }
-    if (av && av->img.tex) {
-        Draw_RoundImage(&av->img, x, y, TOP_FACE, TOP_FACE, ITEM_R, COL_WHITE);
-    } else if (pic && pic->img.tex) {
-        Draw_RoundImage(&pic->img, x, y, TOP_FACE, TOP_FACE, ITEM_R, Col_Gray(1.0f, pic->heat));
-    } else {
-        Draw_Round(x, y, TOP_FACE, TOP_FACE, ITEM_R, frMeName[0] ? Col_Hue(frMeName) : COL_P4);
-        if (!frMeName[0]) {
-            Fr_Icon(x + (TOP_FACE - 18.0f) * 0.5f, y + TOP_FACE * 0.5f, COL_W85);
-        } else {
-            Text_Code(&q);
-            SDL_strlcpy(first, frMeName, SDL_min(sizeof(first), (size_t)(q - frMeName) + 1));
-            up = Text_Upper(first);
-            Draw_Text(FONT_SV_COUNT, x + (TOP_FACE - Text_Width(FONT_SV_COUNT, up, -1)) * 0.5f, Text_Mid(FONT_SV_COUNT, y + TOP_FACE * 0.5f), Col_Gray(0.95f, 1.0f), up, -1);
-        }
-    }
+    Face_Draw(frMeName, meProfile.avatar, id, x, y, TOP_FACE, ITEM_R, 1.0f);
 }
 
 static const char* Find_Tail(int font, const char* text, float room) {

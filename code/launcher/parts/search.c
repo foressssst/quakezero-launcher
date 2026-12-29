@@ -147,15 +147,11 @@ static void Found_Pic(const found_t* f, float cx, float mid, float side) {
     } else if (f->kind == FOUND_SERVER) {
         Hub_Shot(srvList[f->index].s.map, cx - side * 0.72f, mid - side * 0.405f, side * 1.44f, side * 0.81f, 5.0f, 1.0f);
     } else {
-        const char* avatar = f->kind == FOUND_ME ? meProfile.avatar : hubFind.players[f->index].avatar;
-        const pic_t* pic = Pic_Get(side > TOP_FACE ? "A:" : "a:", avatar);
-        float r = side > TOP_FACE ? 14.0f : 7.0f;
+        const hubFound_t* man = &hubFind.players[f->index];
+        bool me = f->kind == FOUND_ME;
 
-        if (pic) {
-            Draw_RoundImage(&pic->img, cx - side * 0.5f, mid - side * 0.5f, side, side, r, Col_Gray(1.0f, pic->heat));
-        } else {
-            Hub_Initial(Found_Name(f), cx - side * 0.5f, mid - side * 0.5f, side, r, side > TOP_FACE ? FONT_BIG : FONT_TINY);
-        }
+        Face_Draw(Found_Name(f), me ? meProfile.avatar : man->avatar, me ? meProfile.steamId : man->steamId, cx - side * 0.5f, mid - side * 0.5f, side,
+                  side > TOP_FACE ? 14.0f : 7.0f, 1.0f);
     }
 }
 

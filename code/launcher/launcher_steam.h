@@ -4,6 +4,7 @@
 #include <SDL3/SDL.h>
 
 #define STEAMF_MAX 500
+#define STEAMF_FACES 256
 
 enum { STEAMF_OFF, STEAMF_ONLINE, STEAMF_BUSY, STEAMF_AWAY, STEAMF_SNOOZE, STEAMF_TRADE, STEAMF_PLAY };
 enum { STEAMF_GAME_NONE, STEAMF_GAME_QL, STEAMF_GAME_OTHER };
@@ -27,7 +28,7 @@ typedef struct {
 
 typedef struct {
     Uint64 id;
-    int w, h;
+    int slot, w, h;
     unsigned char* rgba;
 } steamAvatar_t;
 
@@ -53,6 +54,8 @@ int SteamF_Owns(void);
 Uint64 SteamF_Me(void);
 int SteamF_Copy(steamFriend_t* out, int max, char* me, int meSize, int* myPersona);
 bool SteamF_PopAvatar(steamAvatar_t* out);
+int SteamF_Face(Uint64 id, bool big);
+bool SteamF_FaceWait(Uint64 id, bool big);
 bool SteamF_PopJoin(char* out, int size);
 void SteamF_Invite(Uint64 to, const char* address);
 bool SteamF_PopInvite(Uint64* to, bool* ok);

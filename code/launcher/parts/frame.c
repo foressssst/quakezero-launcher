@@ -292,6 +292,11 @@ static bool Friends_Update(float dt) {
             moving |= Ease(&frAvatars[i].heat, 1.0f, dt * 5.0f);
         }
     }
+    for (i = 0; i < STEAMF_FACES; i++) {
+        if (steamFaces[i].img.tex) {
+            moving |= Ease(&steamFaces[i].heat, 1.0f, dt * 5.0f);
+        }
+    }
     return moving;
 }
 

@@ -322,6 +322,9 @@ static void Front_Man(int slot, float x, float y) {
         Draw_Round(x - 8.0f, y, MAN_W, MAN_ROW, ITEM_R, Col_Alpha(COL_WHITE, 0.13f * hot));
     }
     Player_Face(pl, x, mid);
+    if (pl->clan) {
+        nx += Clan_Badge(pl->clanPic, pl->clanTag, nx, mid);
+    }
     if (pl->team != 3) {
         SDL_snprintf(num, sizeof(num), "%d", pl->score);
         sw = Text_Width(FONT_SV_SCORE, num, -1) + 12.0f;

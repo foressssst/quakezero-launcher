@@ -451,26 +451,109 @@ static void Fr_InviteFailed(Uint64 id) {
     Toast(T(TXT_INVITE_FAILED));
 }
 
-static void Fr_Face(int index, float x, float y, float size, float radius) {
-    const steamFriend_t* f = &frList[index];
-    const frAvatar_t* av = Fr_Avatar(f->id);
-    const char* p = frPlain[index];
-    const char* q = p;
-    const char* up;
-    char first[8];
-    float level = f->persona == STEAMF_OFF ? 0.55f : 1.0f;
-    int font = size < 30.0f ? FONT_TINY : FONT_SV_COUNT;
+static const club_t* Club_Of(const steamFriend_t* f) {
+    int i;
 
-    if (av && av->img.tex) {
-        Draw_RoundImage(&av->img, x, y, size, size, radius, Col_Gray(level, av->heat));
+    if (f->game != STEAMF_GAME_QL) {
+        return NULL;
+    }
+    for (i = 0; i < clubCount; i++) {
+        if (clubs[i].id == f->id) {
+            return clubs[i].when ? &clubs[i] : NULL;
+        }
+    }
+    return NULL;
+}
+
+static int SDLCALL Club_Thread(void* unused) {
+    char url[CLUB_ASK * 20 + 64];
+    size_t len = SDL_strlcpy(url, SITE "/api/qz/identidad?steamIds=", sizeof(url));
+    int i;
+
+    (void)unused;
+    for (i = 0; i < clubJobCount; i++) {
+        len += (size_t)SDL_snprintf(url + len, sizeof(url) - len, "%s%llu", i ? "," : "", (unsigned long long)clubJob[i]);
+    }
+    if (!Http_Get(url, clubText, sizeof(clubText))) {
+        clubText[0] = '\0';
+    }
+    SDL_SetAtomicInt(&clubState, 2);
+    Wake();
+    return 0;
+}
+
+static void Club_Poll(void) {
+    int state = SDL_GetAtomicInt(&clubState), i, k;
+    Uint64 now = SDL_GetTicks();
+    char id[24];
+
+    if (state == 1) {
         return;
     }
-    Text_Code(&q);
-    SDL_strlcpy(first, p, SDL_min(sizeof(first), (size_t)(q - p) + 1));
-    up = Text_Upper(first);
-    Draw_Round(x, y, size, size, radius, Col_Mix(COL_P2, Col_Hue(p), level));
-    Draw_Text(font, x + (size - Text_Width(font, up, -1)) * 0.5f, Text_Mid(font, y + size * 0.5f),
-              Col_Gray(0.95f * level, 1.0f), up, -1);
+    if (state == 2) {
+        SDL_WaitThread(clubThread, NULL);
+        clubThread = NULL;
+        for (i = 0; i < clubJobCount; i++) {
+            for (k = 0; k < clubCount && clubs[k].id != clubJob[i]; k++) {
+            }
+            if (k < clubCount) {
+                SDL_snprintf(id, sizeof(id), "%llu", (unsigned long long)clubJob[i]);
+                Identity_Line(clubText, id, clubs[k].avatar, sizeof(clubs[k].avatar), clubs[k].flag, sizeof(clubs[k].flag));
+                clubs[k].when = now;
+            }
+        }
+        SDL_SetAtomicInt(&clubState, 0);
+    }
+    clubJobCount = 0;
+    if (frSample || !(frOpen || frRail || boxOpen)) {
+        return;
+    }
+    for (i = 0; i < frCount && clubJobCount < CLUB_ASK; i++) {
+        if (frList[i].game != STEAMF_GAME_QL) {
+            continue;
+        }
+        for (k = 0; k < clubCount && clubs[k].id != frList[i].id; k++) {
+        }
+        if (k == clubCount && clubCount < CLUB_MAX) {
+            SDL_zero(clubs[clubCount]);
+            clubs[clubCount++].id = frList[i].id;
+        }
+        if (k < clubCount && (!clubs[k].when || now - clubs[k].when > CLUB_FRESH)) {
+            clubJob[clubJobCount++] = clubs[k].id;
+        }
+    }
+    if (!clubJobCount) {
+        return;
+    }
+    SDL_SetAtomicInt(&clubState, 1);
+    clubThread = SDL_CreateThread(Club_Thread, "club", NULL);
+    if (!clubThread) {
+        SDL_SetAtomicInt(&clubState, 0);
+    }
+}
+
+static void Club_Pics(void) {
+    int i;
+
+    for (i = 0; i < clubCount; i++) {
+        Pic_Want("a:", clubs[i].avatar);
+        Pic_Want("c:", clubs[i].flag);
+    }
+}
+
+static void Fr_Face(int index, float x, float y, float size, float radius) {
+    const steamFriend_t* f = &frList[index];
+    const club_t* club = Club_Of(f);
+    char id[24];
+
+    SDL_snprintf(id, sizeof(id), "%llu", (unsigned long long)f->id);
+    Face_Draw(f->name, club ? club->avatar : "", id, x, y, size, radius, f->persona == STEAMF_OFF ? 0.55f : 1.0f);
+}
+
+static float Fr_Flag(const steamFriend_t* f, float x, float mid) {
+    const club_t* club = Club_Of(f);
+
+    return club && club->flag[0] ? Clan_Badge(club->flag, "", x, mid) : 0.0f;
 }
 
 static float Fr_PillWidth(int text) {
@@ -519,7 +602,7 @@ static void Fr_Row(int k, int index, float x, float y, float w, float h, float t
     const steamFriend_t* f = &frList[index];
     char line[200];
     float clipTop = SDL_max(y, top), clipBottom = SDL_min(y + h, bottom), right = x + w - 10.0f, ax = x + 8.0f;
-    float ay = y + (FR_ROW - FR_AVATAR) * 0.5f, hot = SDL_max(heat[BTN_FR_ROW_0 + k], heat[BTN_FR_JOIN_0 + k]), tx, limit;
+    float ay = y + (FR_ROW - FR_AVATAR) * 0.5f, hot = SDL_max(heat[BTN_FR_ROW_0 + k], heat[BTN_FR_JOIN_0 + k]), tx, nx, limit;
     bool card = Fr_Addr(f->connect), picked = frPick == f->id;
     bool invite = myMatch[0] && f->persona != STEAMF_OFF && SDL_strcmp(f->connect, myMatch);
     Uint32 color = Fr_Color(f);
@@ -554,7 +637,8 @@ static void Fr_Row(int k, int index, float x, float y, float w, float h, float t
         limit -= 8.0f;
     }
     tx = ax + FR_AVATAR + 12.0f;
-    Draw_NameFit(FONT_SV_NAME, tx, y + 17.0f, f->persona == STEAMF_OFF ? COL_W70 : COL_WHITE, f->name, 0.5f, limit - tx);
+    nx = tx + Fr_Flag(f, tx, y + 17.0f);
+    Draw_NameFit(FONT_SV_NAME, nx, y + 17.0f, f->persona == STEAMF_OFF ? COL_W70 : COL_WHITE, f->name, 0.5f, limit - nx);
     Fr_State(f, tx, y + 33.0f, color, right - tx);
     if (h > FR_ROW) {
         Fr_Line(f, line, sizeof(line), right - tx);
@@ -567,7 +651,7 @@ static void Box_InviteRow(int k, int index, float x, float y, float w) {
     bool sent = Box_Invited(f->id);
     int text = sent ? TXT_INVITED : TXT_INVITE;
     float ax = x + 6.0f, ay = y + (FR_ROW - FR_AVATAR) * 0.5f, pw = Fr_PillWidth(text), px = x + w - 6.0f - pw;
-    float tx = ax + FR_AVATAR + 12.0f;
+    float tx = ax + FR_AVATAR + 12.0f, nx;
     Uint32 color = Fr_Color(f);
 
     Fr_Face(index, ax, ay, FR_AVATAR, 6.0f);
@@ -575,7 +659,8 @@ static void Box_InviteRow(int k, int index, float x, float y, float w) {
     Draw_Round(ax + FR_AVATAR - 5.5f, ay + FR_AVATAR - 5.5f, 7.0f, 7.0f, 3.5f, Col_Mix(COL_P2, color | 0xFFu, (float)(color & 255) / 255.0f));
     boxInviteId[k] = f->id;
     Fr_Pill(BTN_INV_0 + k, px, y + (FR_ROW - 20.0f) * 0.5f, boxClipTop, boxClipBottom, text, boxOpen, sent);
-    Draw_NameFit(FONT_SV_NAME, tx, y + 17.0f, COL_WHITE, f->name, 0.5f, px - 8.0f - tx);
+    nx = tx + Fr_Flag(f, tx, y + 17.0f);
+    Draw_NameFit(FONT_SV_NAME, nx, y + 17.0f, COL_WHITE, f->name, 0.5f, px - 8.0f - nx);
     Fr_State(f, tx, y + 33.0f, color, px - 8.0f - tx);
 }
 
@@ -639,8 +724,10 @@ static float Box_Friends(float x, float y, float w, bool draw) {
             continue;
         }
         if (draw) {
+            float flag = Fr_Flag(&frList[index], x + 38.0f, mid);
+
             Fr_Face(index, x + 6.0f, mid - 12.0f, 24.0f, 6.0f);
-            Fr_Name(&frList[index], x + 38.0f, mid, COL_WHITE, w - 44.0f);
+            Fr_Name(&frList[index], x + 38.0f + flag, mid, COL_WHITE, w - 44.0f - flag);
         }
         row += BOX_ROW;
         n++;
@@ -966,7 +1053,14 @@ static void Friends_Draw(void) {
 }
 
 static void Fr_TakeAvatar(steamAvatar_t* a) {
-    frAvatar_t* av = Fr_Avatar(a->id);
+    frAvatar_t* av = a->slot < 0 ? Fr_Avatar(a->id) : &steamFaces[a->slot];
+    bool big = a->w > 100;
+
+    if (a->slot >= 0 && (av->id != a->id || av->big != big)) {
+        av->heat = 0.0f;
+        av->id = a->id;
+        av->big = big;
+    }
 
     if (!av && frAvatarCount < STEAMF_MAX) {
         av = &frAvatars[frAvatarCount++];
@@ -978,7 +1072,7 @@ static void Fr_TakeAvatar(steamAvatar_t* a) {
             SDL_DestroyTexture(av->img.tex);
             av->img.tex = NULL;
         }
-        Image_Make(&av->img, a->rgba, a->w, a->h, FR_AVATAR);
+        Image_Make(&av->img, a->rgba, a->w, a->h, big ? 104.0f : FR_AVATAR);
     }
     SDL_free(a->rgba);
 }
@@ -1018,6 +1112,7 @@ static void Friends_Poll(void) {
         }
     }
     Fr_SpotPoll();
+    Club_Poll();
 }
 
 static void Friends_Press(int index) {
@@ -1074,6 +1169,10 @@ static void Friends_Shutdown(void) {
     if (frSpotThread) {
         SDL_DetachThread(frSpotThread);
         frSpotThread = NULL;
+    }
+    if (clubThread) {
+        SDL_DetachThread(clubThread);
+        clubThread = NULL;
     }
     SteamF_Shutdown();
 }
@@ -1150,13 +1249,14 @@ static void Friends_Sample(const char* mode) {
     frCount = n;
     for (i = 0; i < n; i++) {
         steamAvatar_t a;
-        Uint32 c = Col_Hue(sample[i].name);
+        Uint32 c = 0x4A5A6AFFu + (Uint32)i * 0x0B130700u;
         int p;
 
-        if (i % 4 == 3 || !(a.rgba = SDL_malloc(64 * 64 * 4))) {
+        if (i % 4 == 3 || SDL_getenv("LAUNCHER_CARA") || !(a.rgba = SDL_malloc(64 * 64 * 4))) {
             continue;
         }
         a.id = frList[i].id;
+        a.slot = -1;
         a.w = a.h = 64;
         for (p = 0; p < 64 * 64; p++) {
             int px = p % 64 - 32, py = p / 64;

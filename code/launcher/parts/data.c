@@ -304,8 +304,8 @@ static void Live_Identity(player_t* list, int n) {
     if (Http_Get(url, text, 16384)) {
         for (i = 0; i < n; i++) {
             if (list[i].steamId[0]) {
-                Identity_Line(text, list[i].steamId, list[i].avatar, sizeof(list[i].avatar), list[i].clan ? list[i].clanPic : NULL,
-                              sizeof(list[i].clanPic));
+                Identity_Line(text, list[i].steamId, list[i].avatar, sizeof(list[i].avatar), list[i].clanPic, sizeof(list[i].clanPic));
+                list[i].clan |= list[i].clanPic[0] != '\0';
             }
         }
     }
@@ -2133,14 +2133,101 @@ static int SDLCALL Live_Thread(void* unused) {
     return 0;
 }
 
+static void Name_Key(const char* raw, char* out, size_t size) {
+    size_t n = 0;
+
+    for (; *raw && n + 1 < size; raw++) {
+        if (raw[0] == '^' && raw[1] >= '0' && raw[1] <= '9') {
+            raw++;
+        } else if ((unsigned char)*raw >= 0x80 || SDL_isalnum((unsigned char)*raw)) {
+            out[n++] = (char)SDL_tolower((unsigned char)*raw);
+        }
+    }
+    out[n] = '\0';
+}
+
+static int Who_Match(const player_t* pl, const player_t* list, int n) {
+    char key[96], other[96];
+    int i, pass, hits = 0, found = -1;
+
+    for (pass = 0; pass < 2 && !hits; pass++) {
+        Name_Key(pl->raw, key, sizeof(key));
+        for (i = 0; i < n; i++) {
+            Name_Key(list[i].raw, other, sizeof(other));
+            if (pass ? key[0] && !SDL_strcmp(key, other) : !SDL_strcmp(pl->raw, list[i].raw)) {
+                found = i;
+                hits++;
+            }
+        }
+    }
+    return hits == 1 ? found : -1;
+}
+
+static int Who_Fill(player_t* list, int n) {
+    int i, left = 0;
+
+    for (i = 0; i < n; i++) {
+        int k = Who_Match(&list[i], liveWho, liveWhoCount);
+
+        if (k < 0 || Who_Match(&liveWho[k], list, n) != i) {
+            left++;
+            continue;
+        }
+        SDL_strlcpy(list[i].steamId, liveWho[k].steamId, sizeof(list[i].steamId));
+        SDL_strlcpy(list[i].avatar, liveWho[k].avatar, sizeof(list[i].avatar));
+        SDL_strlcpy(list[i].clanPic, liveWho[k].clanPic, sizeof(list[i].clanPic));
+        list[i].clan = liveWho[k].clan;
+    }
+    return left;
+}
+
+static void Who_Load(const char* addr) {
+    char url[192], item[512];
+    const char* colon = SDL_strrchr(addr, ':');
+    const char *p, *end = NULL;
+    char* text = colon ? malloc(WHO_TEXT) : NULL;
+
+    liveWhoCount = 0;
+    liveWhoAt = SDL_GetTicks();
+    if (!text) {
+        return;
+    }
+    SDL_snprintf(url, sizeof(url), QLSTATS "/api/server/%.*s%%3A%s/players", (int)(colon - addr), addr, colon + 1);
+    p = Http_Get(url, text, WHO_TEXT) ? Json_Array(text, "\"players\"", &end) : NULL;
+    while (p && liveWhoCount < LIVE_MAX && (p = Json_Item(p, end, item, sizeof(item))) != NULL) {
+        player_t* pl = &liveWho[liveWhoCount];
+
+        SDL_zerop(pl);
+        Json_Text(Json_Value(item, "\"steamid\""), pl->steamId, sizeof(pl->steamId));
+        Json_Text(Json_Value(item, "\"name\""), pl->raw, sizeof(pl->raw));
+        liveWhoCount += Steam_IdValid(pl->steamId) && pl->raw[0];
+    }
+    free(text);
+    Live_Identity(liveWho, liveWhoCount);
+}
+
 static int SDLCALL Live_ForeignThread(void* unused) {
-    int n = Live_Query(liveNextAddr, liveNext, LIVE_MAX);
+    int n = Live_Query(liveNextAddr, liveNext, LIVE_MAX), left;
+    Uint64 age;
 
     (void)unused;
     if (n < 0) {
         SDL_SetAtomicInt(&liveState, 3);
         Wake();
         return 0;
+    }
+    if (SDL_strcmp(liveWhoAddr, liveNextAddr)) {
+        SDL_strlcpy(liveWhoAddr, liveNextAddr, sizeof(liveWhoAddr));
+        liveWhoCount = 0;
+        liveWhoAt = 0;
+        liveMore = n > 0;
+    } else {
+        left = Who_Fill(liveNext, n);
+        age = SDL_GetTicks() - liveWhoAt;
+        if (n > 0 && (!liveWhoAt || age > WHO_LATE || (left && age > WHO_SOON))) {
+            Who_Load(liveNextAddr);
+            Who_Fill(liveNext, n);
+        }
     }
     liveNextGame[0] = '\0';
     liveNextScore[0] = liveNextScore[1] = -1;
@@ -2170,6 +2257,23 @@ static void Live_Fetch(const char* addr, bool foreign) {
     liveThread = SDL_CreateThread(foreign ? Live_ForeignThread : Live_Thread, "live", NULL);
     if (!liveThread) {
         SDL_SetAtomicInt(&liveState, 3);
+    }
+}
+
+static void Live_Mates(player_t* list, int n, const char* addr) {
+    player_t mate;
+    int i, k;
+
+    for (i = 0; i < frCount; i++) {
+        if (SDL_strcmp(frList[i].connect, addr)) {
+            continue;
+        }
+        SDL_zero(mate);
+        SDL_strlcpy(mate.raw, frList[i].name, sizeof(mate.raw));
+        k = Who_Match(&mate, list, n);
+        if (k >= 0 && !list[k].steamId[0]) {
+            SDL_snprintf(list[k].steamId, sizeof(list[k].steamId), "%llu", (unsigned long long)frList[i].id);
+        }
     }
 }
 
@@ -2214,7 +2318,15 @@ static void Live_Poll(void) {
 
     if (state == 2 || state == 3) {
         if (state == 2) {
+            Live_Mates(liveNext, liveNextCount, liveNextAddr);
             Front_Keep();
+        }
+        if (liveMore) {
+            liveMore = false;
+            liveAgain |= same;
+            if (!SDL_strcmp(frontAsked, liveNextAddr)) {
+                frontAsked[0] = '\0';
+            }
         }
         if (same && state == 2) {
             SDL_memcpy(livePlayers, liveNext, sizeof(livePlayers));
@@ -2833,6 +2945,12 @@ static void Pic_Fetch(int i) {
         Flag_Copy(key + 2, n);
         return;
     }
+    if (key[0] == 'm') {
+        SDL_snprintf(url, sizeof(url), "%s" PAK_GAME, basePath);
+        SDL_snprintf(escaped, sizeof(escaped), "models/players/%s/icon_default.png", key + 2);
+        n->data = Pak_Read(url, escaped, &n->size);
+        return;
+    }
     if ((key[0] == 'c' || key[0] == 'B' || key[0] == 'R' || key[0] == 't') && SDL_strncmp(key + 2, "https://", 8)) {
         Url_Escape(key + 2, escaped, sizeof(escaped));
         SDL_snprintf(url, sizeof(url), CLAN_IMAGE "%s&w=%d&q=75", escaped, key[0] == 'c' ? 64 : key[0] == 't' ? 256 : key[0] == 'R' ? 640 : HUB_CW * uiScale > 1200.0f ? 1920 : 1200);
@@ -3013,6 +3131,9 @@ static void Pic_Take(picNew_t* n) {
     n->rgba = NULL;
 }
 
+static void Face_Pics(void);
+static void Club_Pics(void);
+
 static void Pics_Poll(void) {
     static int next;
     int state = SDL_GetAtomicInt(&picsState), i;
@@ -3042,8 +3163,13 @@ static void Pics_Poll(void) {
         Pic_Want("c:", pl->clan ? (pl->clanPic[0] ? pl->clanPic : CLAN_DEFAULT) : "");
     }
     for (i = 0; !hubOpen && i < SDL_min(frontLive.count, FRONT_MEN); i++) {
-        Pic_Want("a:", frontLive.men[i].avatar);
+        const player_t* pl = &frontLive.men[i];
+
+        Pic_Want("a:", pl->avatar);
+        Pic_Want("c:", pl->clan ? (pl->clanPic[0] ? pl->clanPic : CLAN_DEFAULT) : "");
     }
+    Face_Pics();
+    Club_Pics();
     if (Club_On()) {
         Pic_Want("a:", meProfile.avatar);
         for (i = 0; rateHome && !hubOpen && i < HUB_MODES; i++) {

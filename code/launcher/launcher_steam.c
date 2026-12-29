@@ -13,6 +13,14 @@
 #define QL_APP 282440u
 #define AVATAR_QUEUE 64
 #define AVATAR_SEEN 600
+#define BLANK_MEDIUM 0x49B463A0u
+#define BLANK_LARGE 0x271023B4u
+#define FACE_FAST 250
+#define FACE_WAIT 6000
+#define FACE_SLOW 10000
+#define FACE_HURRY 20000
+#define FACE_LONG 120000
+#define FACE_FRESH 600000
 #define JOIN_QUEUE 4
 #define INVITE_QUEUE 16
 #define ADDR_SIZE 64
@@ -53,6 +61,13 @@ typedef struct {
     Uint64 id;
     int handle;
 } seen_t;
+
+typedef struct {
+    Uint64 id, used, since, checked, asked;
+    int handle;
+    bool big;
+    Uint64 born;
+} face_t;
 
 typedef struct {
     char key[256];
@@ -104,6 +119,7 @@ static invite_t inviteOut[INVITE_QUEUE], inviteBack[INVITE_QUEUE];
 static int outHead, outTail, backHead, backTail;
 static steamAvatar_t avatarQueue[AVATAR_QUEUE];
 static int avHead, avTail;
+static face_t faceWant[STEAMF_FACES];
 
 static void* steamLib;
 static void* steamClient;
@@ -443,6 +459,7 @@ static void Steam_Disconnect(void) {
     SDL_SetAtomicInt(&steamOwn, STEAMF_OWN_UNKNOWN);
     seenCount = presenceAskedCount = workCount = 0;
     SDL_LockMutex(steamLock);
+    SDL_zeroa(faceWant);
     sharedCount = 0;
     sharedMe[0] = '\0';
     sharedMeId = 0;
@@ -704,15 +721,21 @@ static int Avatar_Seen(Uint64 id) {
     return -1;
 }
 
-static int Avatar_Fetch(Uint64 id, int handle) {
+static bool Avatar_Blank(const unsigned char* rgba, size_t size) {
+    Uint32 sum = 2166136261u;
+    size_t i;
+
+    for (i = 0; i < size; i++) {
+        sum = (sum ^ rgba[i]) * 16777619u;
+    }
+    return sum == BLANK_MEDIUM || sum == BLANK_LARGE;
+}
+
+static int Avatar_Load(Uint64 id, int slot, int handle) {
     Uint32 w = 0, h = 0;
-    int slot = Avatar_Seen(id);
     unsigned char* rgba;
     steamAvatar_t* a;
 
-    if (handle <= 0 || (slot >= 0 && seen[slot].handle == handle)) {
-        return 0;
-    }
     if (!((bool (*)(void*, int, Uint32*, Uint32*))VT(steamUtils, 5))(steamUtils, handle, &w, &h) || !w || !h || w > 512 || h > 512) {
         return 0;
     }
@@ -724,17 +747,15 @@ static int Avatar_Fetch(Uint64 id, int handle) {
         SDL_free(rgba);
         return 0;
     }
-    if (slot < 0 && seenCount < AVATAR_SEEN) {
-        slot = seenCount++;
-        seen[slot].id = id;
-    }
-    if (slot >= 0) {
-        seen[slot].handle = handle;
+    if (Avatar_Blank(rgba, (size_t)w * h * 4)) {
+        SDL_free(rgba);
+        return 1;
     }
     SDL_LockMutex(steamLock);
     if ((avHead + 1) % AVATAR_QUEUE != avTail) {
         a = &avatarQueue[avHead];
         a->id = id;
+        a->slot = slot;
         a->w = (int)w;
         a->h = (int)h;
         a->rgba = rgba;
@@ -744,13 +765,29 @@ static int Avatar_Fetch(Uint64 id, int handle) {
     SDL_UnlockMutex(steamLock);
     if (rgba) {
         SDL_free(rgba);
-        if (slot >= 0) {
-            seen[slot].handle = 0;
-        }
         return -1;
     }
     Steam_Bump();
     return 1;
+}
+
+static int Avatar_Fetch(Uint64 id, int handle) {
+    int slot = Avatar_Seen(id), got;
+
+    if (handle <= 0 || (slot >= 0 && seen[slot].handle == handle)) {
+        return 0;
+    }
+    got = Avatar_Load(id, -1, handle);
+    if (got > 0) {
+        if (slot < 0 && seenCount < AVATAR_SEEN) {
+            slot = seenCount++;
+            seen[slot].id = id;
+        }
+        if (slot >= 0) {
+            seen[slot].handle = handle;
+        }
+    }
+    return got;
 }
 
 static void Steam_Avatars(void) {
@@ -767,6 +804,49 @@ static void Steam_Avatars(void) {
     for (i = 0; got >= 0 && i < workCount && fetched < 8; i++) {
         got = Avatar_Fetch(work[i].id, avatarHandle[i]);
         fetched += got > 0;
+    }
+}
+
+static bool Face_Due(face_t* f, Uint64 now) {
+    Uint64 age = now - f->since, gap = age < FACE_HURRY ? FACE_FAST : FACE_SLOW;
+
+    return f->id && (age < FACE_LONG || !f->checked) && (!f->checked || now - f->checked >= gap);
+}
+
+static void Steam_Faces(Uint64 now) {
+    int i, fetched = 0;
+
+    for (i = 0; i < STEAMF_FACES && fetched < 8; i++) {
+        face_t f;
+        int handle, got = 0;
+
+        SDL_LockMutex(steamLock);
+        f = faceWant[i];
+        SDL_UnlockMutex(steamLock);
+        if (!Face_Due(&f, now)) {
+            continue;
+        }
+        if (!f.asked || now - f.asked >= FACE_SLOW) {
+            ((bool (*)(void*, Uint64, bool))VT(steamFriends, 37))(steamFriends, f.id, false);
+            f.asked = now;
+        }
+        handle = ((int (*)(void*, Uint64))VT(steamFriends, f.big ? 36 : 35))(steamFriends, f.id);
+        if (handle > 0 && handle != f.handle) {
+            got = Avatar_Load(f.id, i, handle);
+            fetched++;
+        }
+        SDL_LockMutex(steamLock);
+        if (faceWant[i].id == f.id && faceWant[i].big == f.big) {
+            faceWant[i].asked = f.asked;
+            faceWant[i].checked = now;
+            if (got > 0) {
+                faceWant[i].handle = handle;
+            }
+        }
+        SDL_UnlockMutex(steamLock);
+        if (got < 0) {
+            break;
+        }
     }
 }
 
@@ -825,6 +905,7 @@ static int SDLCALL Steam_Thread(void* data) {
             nextFull = now + 30000;
         }
         Steam_Avatars();
+        Steam_Faces(now);
         SDL_Delay(50);
     }
     if (steamPipe) {
@@ -904,6 +985,53 @@ int SteamF_Copy(steamFriend_t* out, int max, char* me, int meSize, int* myPerson
     }
     SDL_UnlockMutex(steamLock);
     return n;
+}
+
+bool SteamF_FaceWait(Uint64 id, bool big) {
+    Uint64 now = SDL_GetTicks();
+    bool wait = false;
+    int i;
+
+    if (!steamLock || !id || SDL_GetAtomicInt(&steamState) != STEAMF_UP) {
+        return false;
+    }
+    SDL_LockMutex(steamLock);
+    for (i = 0; i < STEAMF_FACES && !wait; i++) {
+        wait = faceWant[i].id == id && faceWant[i].big == big && now - faceWant[i].born < FACE_WAIT;
+    }
+    SDL_UnlockMutex(steamLock);
+    return wait;
+}
+
+int SteamF_Face(Uint64 id, bool big) {
+    Uint64 now = SDL_GetTicks();
+    int i, slot = -1;
+
+    if (!steamLock || !id || SDL_GetAtomicInt(&steamState) != STEAMF_UP) {
+        return -1;
+    }
+    SDL_LockMutex(steamLock);
+    for (i = 0; i < STEAMF_FACES; i++) {
+        if (faceWant[i].id == id && faceWant[i].big == big) {
+            slot = i;
+            break;
+        }
+        if (slot < 0 || (faceWant[slot].id && (!faceWant[i].id || faceWant[i].used < faceWant[slot].used))) {
+            slot = i;
+        }
+    }
+    if (faceWant[slot].id != id || faceWant[slot].big != big) {
+        SDL_zero(faceWant[slot]);
+        faceWant[slot].id = id;
+        faceWant[slot].big = big;
+        faceWant[slot].since = now;
+        faceWant[slot].born = now;
+    } else if (now - faceWant[slot].since > FACE_FRESH) {
+        faceWant[slot].since = now;
+    }
+    faceWant[slot].used = now;
+    SDL_UnlockMutex(steamLock);
+    return slot;
 }
 
 bool SteamF_PopAvatar(steamAvatar_t* out) {

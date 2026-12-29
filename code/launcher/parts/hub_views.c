@@ -209,28 +209,13 @@ static void Row_Shot(const char* map, float x, float mid) {
     Hub_Shot(map, x, mid - h * 0.5f, w, h, SHOT_R, 1.0f);
 }
 
-static float Hub_Initial(const char* raw, float x, float y, float side, float radius, int font) {
-    char clean[96], initial[2] = {'?', '\0'};
-    const char* c;
-
-    Server_Name(raw, clean, sizeof(clean));
-    for (c = clean; *c; c++) {
-        if (SDL_isalnum((unsigned char)*c)) {
-            initial[0] = (char)SDL_toupper((unsigned char)*c);
-            break;
-        }
-    }
-    Draw_Round(x, y, side, side, radius, Col_Hue(clean));
-    Draw_Text(font, x + (side - Text_Width(font, initial, -1)) * 0.5f, Text_Mid(font, y + side * 0.5f), Col_Alpha(COL_WHITE, 0.7f), initial, -1);
-    return side;
-}
-
-static float Hub_Badges(const char* raw, const char* avatar, const char* country, bool clan, const char* clanPic, const char* clanTag, float x,
+static float Hub_Badges(const char* steamId, const char* raw, const char* avatar, const char* country, bool clan, const char* clanPic, const char* clanTag, float x,
                         float mid) {
     player_t pl;
 
     SDL_zero(pl);
     Server_Name(raw, pl.name, sizeof(pl.name));
+    SDL_strlcpy(pl.steamId, steamId, sizeof(pl.steamId));
     SDL_strlcpy(pl.avatar, avatar, sizeof(pl.avatar));
     SDL_strlcpy(pl.country, country, sizeof(pl.country));
     SDL_strlcpy(pl.clanPic, clanPic, sizeof(pl.clanPic));
@@ -481,12 +466,7 @@ static float Hub_Header(float y) {
     }
     ax = HUB_IN + 28.0f;
     ay = top + 16.0f - 54.0f;
-    pic = Pic_Get("A:", pl->avatar);
-    if (pic) {
-        Draw_RoundImage(&pic->img, ax, ay, 104.0f, 104.0f, CELL_R, Col_Gray(1.0f, pic->heat));
-    } else {
-        Hub_Initial(pl->raw, ax, ay, 104.0f, CELL_R, FONT_HUB_INITIAL);
-    }
+    Face_Draw(pl->raw, pl->avatar, pl->steamId, ax, ay, 104.0f, CELL_R, 1.0f);
     tx = ax + 104.0f + 18.0f;
     bw = Caps_Width(FONT_BOXBTN, T(TXT_HUB_SITE), TRACK_BUTTON) + 36.0f;
     Hub_Button(BTN_HUB_SITE, HUB_IN + HUB_CW - 28.0f - bw, top + (strip - 40.0f) * 0.5f, T(TXT_HUB_SITE), tone.p4, Col_Mix(tone.p4, tone.ink, 0.12f));
@@ -1378,7 +1358,7 @@ static void Demo_Row(const hubDemos_t* ds, int index, bool profile, float x, flo
     if (d->raw[0]) {
         float hot = 0.0f, end;
 
-        nx = Hub_Badges(d->raw, d->avatar, d->country, d->clan, d->clanPic, d->clanTag, col[2], mid);
+        nx = Hub_Badges(d->steamId, d->raw, d->avatar, d->country, d->clan, d->clanPic, d->clanTag, col[2], mid);
         end = col[3] - 14.0f;
         if (d->steamId[0] && SDL_strcmp(d->steamId, hubDemoWho)) {
             hot = Hub_Hit(HIT_PLAYER, index, d->steamId, col[2], mid - 14.0f, end - col[2], 28.0f);
@@ -1913,7 +1893,7 @@ static float Hub_RankView(float y) {
             Hub_Center(FONT_HUB_RANKNUM, col[0] + width[0] * 0.5f, mid + 1.0f, Col_Alpha(COL_BLACK, 0.6f), line);
         }
         Hub_Center(FONT_HUB_RANKNUM, col[0] + width[0] * 0.5f, mid, r->rank > 0 ? tone.ink : tone.ink2, line);
-        nx = Hub_Badges(r->raw, r->avatar, r->country, r->clan, r->clanPic, r->clanTag, col[1], mid);
+        nx = Hub_Badges(r->steamId, r->raw, r->avatar, r->country, r->clan, r->clanPic, r->clanTag, col[1], mid);
         if (cover) {
             runePlain = true;
             Draw_NameFit(FONT_HUB_RANKNAME, nx, mid + 1.0f, Col_Alpha(COL_BLACK, 0.6f), r->raw, 0.0f, col[1] + width[1] - nx);
@@ -2179,16 +2159,10 @@ static float Clan_Header(float y) {
 
 static float Clan_Person(float x, float ty, float w, float h, int label, const char* steamId, const char* raw, const char* avatar, int elo, bool haveElo) {
     char line[64];
-    const pic_t* pic;
     float hot = Hub_Hit(HIT_PLAYER, 0, steamId, x, ty, w, h), o;
 
     o = Hub_Tile(x, ty, w, h, T(label), Col_Mix(tone.p3, tone.p4, hot));
-    pic = avatar[0] ? Pic_Get("A:", avatar) : NULL;
-    if (pic) {
-        Draw_RoundImage(&pic->img, x + TILE_PAD, ty + o + 38.0f, 48.0f, 48.0f, CELL_R, Col_Gray(1.0f, pic->heat));
-    } else {
-        Hub_Initial(raw, x + TILE_PAD, ty + o + 38.0f, 48.0f, CELL_R, FONT_HUB_RANKNAME);
-    }
+    Face_Draw(raw, avatar, steamId, x + TILE_PAD, ty + o + 38.0f, 48.0f, CELL_R, 1.0f);
     Draw_NameFit(FONT_HUB_RANKNAME, x + TILE_PAD, ty + o + 104.0f, tone.ink, Text_Upper(raw), 0.0f, w - TILE_PAD * 2.0f);
     if (haveElo) {
         SDL_snprintf(line, sizeof(line), "%d %s ELO", elo, Text_Upper(hubModeName[hubClanModes[hubClanMode]]));
@@ -2353,7 +2327,7 @@ static float Clan_RosterCard(float y) {
             Hub_Plain(FONT_HUB_RANKNUM, col[0], mid + 1.0f, Col_Alpha(COL_BLACK, 0.6f), line, 0.0f);
         }
         Hub_Plain(FONT_HUB_RANKNUM, col[0], mid, rankInk, line, 0.0f);
-        nx = Hub_Badges(m->raw, m->avatar, m->country, true, cp->avatar, cp->tag, col[1], mid);
+        nx = Hub_Badges(m->steamId, m->raw, m->avatar, m->country, true, cp->avatar, cp->tag, col[1], mid);
         if (cover) {
             runePlain = true;
             Draw_NameFit(FONT_HUB_RANKNAME, nx, mid + 1.0f, Col_Alpha(COL_BLACK, 0.6f), m->raw, 0.0f, col[1] + width[1] - nx);
@@ -2409,7 +2383,7 @@ static void Clan_GameRow(const hubClanGame_t* g, int index, float x, float y, fl
     fx = col[3];
     for (i = 0; i < g->faces; i++) {
         const char* avatar = Clan_Avatar(g->steamIds[i]);
-        const pic_t* pic = avatar[0] ? Pic_Get("a:", avatar) : NULL;
+        const pic_t* pic = avatar[0] && !SDL_strstr(avatar, FACE_GENERIC) ? Pic_Get("a:", avatar) : NULL;
 
         Draw_Round(fx - 1.0f, mid - 11.0f, 22.0f, 22.0f, 6.0f, tone.p2);
         if (pic) {

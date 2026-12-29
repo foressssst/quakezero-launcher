@@ -56,18 +56,10 @@ static const char* Seen_Name(void) {
 }
 
 static float Seen_Header(float y) {
-    const frAvatar_t* av = Fr_Avatar(SDL_strtoull(hubWho, NULL, 10));
     float x = HUB_IN + HUB_CW - 28.0f, ax = HUB_IN + 20.0f, ay = y + (SEEN_H - SEEN_FACE) * 0.5f, by = y + (SEEN_H - 40.0f) * 0.5f, tx = ax + SEEN_FACE + 18.0f;
 
     Draw_Round(HUB_IN, y, HUB_CW, SEEN_H, HUB_R, tone.p3);
-    if (av && av->img.tex) {
-        Draw_RoundImage(&av->img, ax, ay, SEEN_FACE, SEEN_FACE, BUTTON_R, Col_Gray(1.0f, av->heat));
-    } else if (Seen_Name()[0]) {
-        Hub_Initial(Seen_Name(), ax, ay, SEEN_FACE, BUTTON_R, FONT_HUB_INITIAL);
-    } else {
-        Draw_Round(ax, ay, SEEN_FACE, SEEN_FACE, BUTTON_R, tone.p4);
-        Fr_Icon(ax + (SEEN_FACE - 18.0f) * 0.5f, ay + SEEN_FACE * 0.5f, tone.ink);
-    }
+    Face_Draw(Seen_Name(), "", hubWho, ax, ay, SEEN_FACE, BUTTON_R, 1.0f);
     x -= Caps_Width(FONT_BOXBTN, T(TXT_FR_STEAM_PAGE), TRACK_BUTTON) + 36.0f;
     Hub_Button(BTN_HUB_STEAM, x, by, T(TXT_FR_STEAM_PAGE), tone.p4, Col_Mix(tone.p4, tone.ink, 0.12f));
     if (*(const int*)Rate_Slot()->shown == PRO_READY) {

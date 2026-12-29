@@ -154,6 +154,7 @@
 #define GAME_ROW 54.0f
 #define OPTS_TOGGLES 6
 #define OPTS_COL 312.0f
+#define FACE_GENERIC "fef49e7fa7e1997310d705b2a6158ff8dc1cdfeb"
 #define AUTO_ROOM 404.0f
 #define AUTO_TIP_W 404.0f
 #define SWITCH_W 30.0f
@@ -211,6 +212,12 @@
 #define PIC_JOBS 32
 #define PIC_WORKERS 8
 #define PIC_BYTES 0x80000
+#define CLUB_MAX 128
+#define CLUB_ASK 48
+#define CLUB_FRESH 600000u
+#define WHO_TEXT 32768
+#define WHO_SOON 15000u
+#define WHO_LATE 60000u
 #define GIF_SIDE 4096
 #define TAKE_NS 1500000u
 #define SLOT_FRESH 300000u
@@ -953,7 +960,11 @@ static Uint64 boxInviteId[BOX_INVITES], boxInvited[64];
 static int boxInvitedCount;
 static float boxHeat, boxGoal, boxView, boxMost, boxPull;
 static Uint64 boxAgainAt;
-static player_t livePlayers[LIVE_MAX], liveNext[LIVE_MAX];
+static player_t livePlayers[LIVE_MAX], liveNext[LIVE_MAX], liveWho[LIVE_MAX];
+static char liveWhoAddr[64];
+static int liveWhoCount;
+static Uint64 liveWhoAt;
+static bool liveMore;
 typedef struct {
     player_t men[LIVE_MAX];
     int count, score[2];
@@ -1055,7 +1066,13 @@ typedef struct {
     Uint64 id;
     image_t img;
     float heat;
+    bool big;
 } frAvatar_t;
+
+typedef struct {
+    Uint64 id, when;
+    char avatar[200], flag[200];
+} club_t;
 
 typedef struct {
     Uint64 id;
@@ -1066,7 +1083,13 @@ static steamFriend_t frList[STEAMF_MAX];
 static char frMeName[64];
 static char frPlain[STEAMF_MAX][96];
 static int frCount, frOrder[STEAMF_MAX], frVersion = -1, frOnline, frState, frAvatarCount, frGroupSize[FRG_COUNT];
-static frAvatar_t frAvatars[STEAMF_MAX];
+static frAvatar_t frAvatars[STEAMF_MAX], steamFaces[STEAMF_FACES];
+static club_t clubs[CLUB_MAX];
+static Uint64 clubJob[CLUB_ASK];
+static char clubText[CLUB_ASK * 512];
+static int clubCount, clubJobCount;
+static SDL_AtomicInt clubState;
+static SDL_Thread* clubThread;
 static frSpot_t frSpots[FR_SPOTS], frSpotsNext[FR_SPOTS];
 static char frSpotAddrs[SRV_MAX][48];
 static char frSpotText[65536];

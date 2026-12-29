@@ -184,6 +184,8 @@ static void Shot_Install(void) {
     }
 }
 
+static server_t boxOut;
+
 static void Shot_Clicks(void) {
     const char* list = SDL_getenv("LAUNCHER_CLIC");
     float x = 0.0f, y = 0.0f;
@@ -216,6 +218,12 @@ static void Shot_Clicks(void) {
     }
 }
 #endif
+
+static bool Shot_Late(void) {
+    const char* wait = SDL_getenv("LAUNCHER_ESPERA");
+
+    return !wait || SDL_GetTicks() > (Uint64)SDL_atoi(wait) * 1000;
+}
 
 static void Hub_Shot_Open(void) {
     const char* id = SDL_getenv("LAUNCHER_HUB_ID");
@@ -596,6 +604,17 @@ int main(int argc, char** argv) {
     if (option && !SDL_strcmp(option, "real")) {
         frForce = true;
     }
+    option = SDL_getenv("LAUNCHER_FUERA");
+    if (option && option[0]) {
+        frForce = true;
+        SDL_zero(boxOut);
+        SDL_strlcpy(boxOut.addr, option, sizeof(boxOut.addr));
+        SDL_strlcpy(boxOut.name, "Servidor de prueba", sizeof(boxOut.name));
+        SDL_strlcpy(boxOut.map, "campgrounds", sizeof(boxOut.map));
+        SDL_strlcpy(boxOut.mode, "ca", sizeof(boxOut.mode));
+        boxOut.players = boxOut.max = 16;
+        boxWant = 1;
+    }
 #endif
     if (vulkanFound && SDL_GetAtomicInt(&vulkanState) == VULKAN_PROBING) {
         SDL_DetachThread(SDL_CreateThread(Vulkan_Thread, "vulkan", NULL));
@@ -834,12 +853,17 @@ int main(int argc, char** argv) {
         } else if (shot && hubShotTab >= 0 && !hubShotDone && SDL_GetAtomicInt(&meState) != 1 && (meProfile.status != PRO_LOADING || SDL_GetTicks() > 10000)) {
             Hub_Shot_Open();
         } else if (shot && boxWant && serversLoaded && serverCount > 0 && !boxOpen) {
-            Box_Open(&servers[SDL_min(boxWant - 1, serverCount - 1)]);
+#ifdef LAUNCHER_SHOT
+            if (boxOut.addr[0]) {
+                Box_Show(&boxOut, true);
+            } else
+#endif
+                Box_Open(&servers[SDL_min(boxWant - 1, serverCount - 1)]);
         } else if (shot && frCardWant && (serversLoaded || serversFailed) && !boxOpen) {
             Fr_Card(frCardWant);
             boxInvite = frCardInvite;
             frCardWant = 0;
-        } else if (shot && !frProbeUntil && !moving && lastState != CHECK_RUNNING && !busy && SDL_GetAtomicInt(&serversState) == 0 && SDL_GetAtomicInt(&shotsState) == 0 && SDL_GetAtomicInt(&backState) == 0 && !Back_Want() && !Front_Due() &&
+        } else if (shot && Shot_Late() && !frProbeUntil && !moving && lastState != CHECK_RUNNING && !busy && SDL_GetAtomicInt(&serversState) == 0 && SDL_GetAtomicInt(&shotsState) == 0 && SDL_GetAtomicInt(&backState) == 0 && !Back_Want() && !Front_Due() &&
                    SDL_GetAtomicInt(&liveState) == 0 && SDL_GetAtomicInt(&picsState) == 0 && (!(boxWant || boxOpen) || liveLoaded || liveFailed) && !frCardWant &&
                    SDL_GetAtomicInt(&meState) != 1 && (!gameFound || meProfile.status != PRO_LOADING || SDL_GetTicks() > 10000) && !Hub_Busy() &&
                    (hubShotTab < 0 || hubShotDone) && Shot_World()) {
