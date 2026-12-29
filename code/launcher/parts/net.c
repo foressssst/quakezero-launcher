@@ -329,7 +329,7 @@ static void Http_Note(const char* address, const char* kind, long code) {
 }
 
 #ifdef _WIN32
-static HINTERNET Http_Open(const char* address, const char* body, HINTERNET* session, HINTERNET* connect, int wait) {
+static HINTERNET Http_Open(const char* address, const char* body, HINTERNET* session, HINTERNET* connect, int wait, long* code) {
     URL_COMPONENTS uc;
     wchar_t url[1024], host[256], path[1024];
     HINTERNET request = NULL;
@@ -372,6 +372,7 @@ static HINTERNET Http_Open(const char* address, const char* body, HINTERNET* ses
     } else {
         Http_Note(address, "error", (long)GetLastError());
     }
+    *code = (long)status;
     if (request) {
         WinHttpCloseHandle(request);
     }
@@ -390,9 +391,9 @@ static void Http_Close(HINTERNET session, HINTERNET connect, HINTERNET request) 
     }
 }
 
-static bool Http_Send(const char* address, const char* body, int wait, sink_t sink, void* ctx) {
+static bool Http_Send(const char* address, const char* body, int wait, sink_t sink, void* ctx, long* code) {
     HINTERNET session, connect;
-    HINTERNET request = Http_Open(address, body, &session, &connect, wait);
+    HINTERNET request = Http_Open(address, body, &session, &connect, wait, code);
     unsigned char* block = request ? malloc(ZIP_BLOCK) : NULL;
     DWORD got = 0;
     bool ok = block != NULL;
@@ -640,10 +641,9 @@ static size_t Curl_Write(char* data, size_t size, size_t count, void* user) {
     return relay->sink(relay->ctx, data, size * count) ? size * count : 0;
 }
 
-static bool Http_Send(const char* address, const char* body, int wait, sink_t sink, void* ctx) {
+static bool Http_Send(const char* address, const char* body, int wait, sink_t sink, void* ctx, long* code) {
     relay_t relay;
     void* curl;
-    long code = 0;
     int result;
     bool ok;
 
@@ -672,13 +672,13 @@ static bool Http_Send(const char* address, const char* body, int wait, sink_t si
         curlSetopt(curl, CURL_POSTFIELDS, body);
     }
     result = curlPerform(curl);
-    if (curlGetinfo(curl, CURL_RESPONSE_CODE, &code) != 0) {
-        code = 0;
+    if (curlGetinfo(curl, CURL_RESPONSE_CODE, code) != 0) {
+        *code = 0;
     }
-    ok = result == 0 && code == 200;
+    ok = result == 0 && *code == 200;
     if (!ok) {
-        if (code && code != 200) {
-            Http_Note(address, "http", code);
+        if (*code && *code != 200) {
+            Http_Note(address, "http", *code);
         } else {
             Http_Note(address, "curl", (long)result);
         }
@@ -860,18 +860,27 @@ static bool Text_Sink(void* ctx, const void* data, size_t n) {
 }
 
 static bool Http_Fetch(const char* address, int wait, sink_t sink, void* ctx) {
-    return Http_Send(address, NULL, wait, sink, ctx);
+    long code = 0;
+
+    return Http_Send(address, NULL, wait, sink, ctx, &code);
 }
 
-static bool Http_Post(const char* address, const char* body, char* out, int size) {
+static bool Http_Ask(const char* address, const char* body, char* out, int size, long* code) {
     text_t text;
 
     text.out = out;
     text.size = size;
     text.total = 0;
-    Http_Send(address, body, 5000, Text_Sink, &text);
+    *code = 0;
+    Http_Send(address, body, 5000, Text_Sink, &text, code);
     out[text.total] = '\0';
     return text.total > 0;
+}
+
+static bool Http_Post(const char* address, const char* body, char* out, int size) {
+    long code;
+
+    return Http_Ask(address, body, out, size, &code);
 }
 
 static bool Http_Get(const char* address, char* out, int size) {

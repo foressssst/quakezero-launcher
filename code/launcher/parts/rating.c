@@ -27,6 +27,15 @@ static void Rates_Want(void) {
     }
 }
 
+static void Stats_Want(void) {
+    if (hubOpen && hubTab == HUB_PROFILE && Steam_IdValid(hubWho) && meProfile.status != PRO_LOADING && (!Club_On() || (Slot_Ready(&slotPlayer) && hubPlayer.status == PRO_MISSING))) {
+        SDL_strlcpy(slotNames.want, hubWho, sizeof(slotNames.want));
+        if (SDL_strcmp(hubWho, meProfile.steamId)) {
+            SDL_strlcpy(slotWhere.want, hubWho, sizeof(slotWhere.want));
+        }
+    }
+}
+
 static void Rates_Refresh(void) {
     slotMine.again = slotMine.have[0] != '\0';
     if (rateHome && Club_On() && SDL_GetAtomicInt(&meState) == 0) {

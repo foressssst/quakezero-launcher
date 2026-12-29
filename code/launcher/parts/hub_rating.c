@@ -1,7 +1,9 @@
-#define SEEN_H 104.0f
-#define SEEN_FACE 64.0f
+#define SEEN_H 136.0f
+#define SEEN_FACE 88.0f
+#define SEEN_ROW 40.0f
 
 static int Fr_Find(Uint64 id);
+static int Srv_Find(const char* addr);
 
 static const slot_t* Rate_Slot(void) {
     return SDL_strcmp(hubWho, meProfile.steamId) ? &slotSeen : &slotMine;
@@ -37,13 +39,13 @@ static float Rate_Card(float y) {
     return y + h;
 }
 
-static const char* Seen_Name(void) {
-    Uint64 id = SDL_strtoull(hubWho, NULL, 10);
-    int i = Fr_Find(id);
+static bool Names_Ready(void) {
+    return slotNames.at && !SDL_strcmp(slotNames.have, hubWho) && qlNames.status == PRO_READY;
+}
 
-    if (!SDL_strcmp(hubWho, meProfile.steamId)) {
-        return Me_Name();
-    }
+static const char* Seen_Find(void) {
+    int i = Fr_Find(SDL_strtoull(hubWho, NULL, 10));
+
     if (i >= 0) {
         return frList[i].name;
     }
@@ -52,35 +54,97 @@ static const char* Seen_Name(void) {
             return livePlayers[i].raw;
         }
     }
-    return "";
+    for (i = 0; i < frontLive.count; i++) {
+        if (!SDL_strcmp(frontLive.men[i].steamId, hubWho)) {
+            return frontLive.men[i].raw;
+        }
+    }
+    return Names_Ready() ? qlNames.names[0].raw : "";
+}
+
+static const char* Seen_Name(void) {
+    static char who[24], raw[128];
+    const char* found;
+
+    if (!SDL_strcmp(hubWho, meProfile.steamId)) {
+        return Me_Name();
+    }
+    found = Seen_Find();
+    if (found[0] || SDL_strcmp(who, hubWho)) {
+        SDL_strlcpy(who, hubWho, sizeof(who));
+        SDL_strlcpy(raw, found, sizeof(raw));
+    }
+    return raw;
+}
+
+static const char* Seen_Where(void) {
+    return slotWhere.at && !SDL_strcmp(slotWhere.have, hubWho) && qlWhere.status == PRO_READY ? qlWhere.addr : "";
 }
 
 static float Seen_Header(float y) {
-    float x = HUB_IN + HUB_CW - 28.0f, ax = HUB_IN + 20.0f, ay = y + (SEEN_H - SEEN_FACE) * 0.5f, by = y + (SEEN_H - 40.0f) * 0.5f, tx = ax + SEEN_FACE + 18.0f;
+    float x = HUB_IN + HUB_CW - 28.0f, ax = HUB_IN + 24.0f, by = y + (SEEN_H - 40.0f) * 0.5f, tx = ax + SEEN_FACE + 22.0f, mid = y + SEEN_H * 0.5f;
+    const char *where = Seen_Where(), *name = Seen_Name();
+    char line[256];
+    int k;
 
     Draw_Round(HUB_IN, y, HUB_CW, SEEN_H, HUB_R, tone.p3);
-    Face_Draw(Seen_Name(), "", hubWho, ax, ay, SEEN_FACE, BUTTON_R, 1.0f);
+    Face_Draw(name, "", hubWho, ax, y + (SEEN_H - SEEN_FACE) * 0.5f, SEEN_FACE, BUTTON_R, 1.0f);
     x -= Caps_Width(FONT_BOXBTN, T(TXT_FR_STEAM_PAGE), TRACK_BUTTON) + 36.0f;
     Hub_Button(BTN_HUB_STEAM, x, by, T(TXT_FR_STEAM_PAGE), tone.p4, Col_Mix(tone.p4, tone.ink, 0.12f));
-    if (*(const int*)Rate_Slot()->shown == PRO_READY) {
-        x -= Caps_Width(FONT_BOXBTN, T(TXT_RATE_SITE), TRACK_BUTTON) + 46.0f;
-        Hub_Button(BTN_HUB_QLSTATS, x, by, T(TXT_RATE_SITE), tone.p4, Col_Mix(tone.p4, tone.ink, 0.12f));
+    x -= Caps_Width(FONT_BOXBTN, T(TXT_RATE_SITE), TRACK_BUTTON) + 46.0f;
+    Hub_Button(BTN_HUB_QLSTATS, x, by, T(TXT_RATE_SITE), tone.p4, Col_Mix(tone.p4, tone.ink, 0.12f));
+    if (where[0]) {
+        World_Want(60000);
+        k = Srv_Find(where);
+        if (Join_Ready()) {
+            x -= Caps_Width(FONT_BOXBTN, T(TXT_FR_JOIN), TRACK_BUTTON) + 46.0f;
+            Hub_Button(BTN_HUB_JOIN, x, by, T(TXT_FR_JOIN), tone.p4, Col_Mix(tone.p4, tone.ink, 0.12f));
+        }
+        if (k >= 0) {
+            SDL_snprintf(line, sizeof(line), "%s \xC2\xB7 %s", Front_Short(srvList[k].s.name), Map_Title(srvList[k].s.map));
+        } else {
+            SDL_strlcpy(line, T(TXT_FR_IN_MATCH), sizeof(line));
+        }
+        mid -= 14.0f;
+        Draw_Text(FONT_HUB_BIO, tx, Text_Mid(FONT_HUB_BIO, mid + 34.0f), tone.gold, Text_Fit(FONT_HUB_BIO, line, x - 24.0f - tx), -1);
     }
-    Draw_NameFit(FONT_HUB_NAME, tx, y + SEEN_H * 0.5f, tone.ink, Text_Upper(Seen_Name()), 1.2f, x - 24.0f - tx);
+    Draw_NameFit(FONT_HUB_NAME, tx, mid, tone.ink, name, 1.2f, x - 24.0f - tx);
     return y + SEEN_H;
 }
 
+static float Seen_Names(float y) {
+    int n = Names_Ready() ? qlNames.count : 0, rows = (n + 2) / 3, i;
+    float x = HUB_IN + HUB_PAD, w = (HUB_CW - HUB_PAD * 2.0f - 20.0f) / 3.0f, h = HUB_PAD * 2.0f + 40.0f + (SEEN_ROW + 6.0f) * (float)rows - 6.0f, ty;
+
+    if (!n) {
+        return y;
+    }
+    y += HUB_SECTION;
+    ty = Hub_Card(y, h, T(TXT_QL_NAMES), "QLStats") + 16.0f;
+    for (i = 0; i < n; i++) {
+        const qlName_t* a = &qlNames.names[i];
+        float cx = x + (w + 10.0f) * (float)(i % 3), top = ty + (SEEN_ROW + 6.0f) * (float)(i / 3), mid = top + SEEN_ROW * 0.5f, dw = 0.0f;
+        char when[48];
+
+        Draw_Round(cx, top, w, SEEN_ROW, KEY_R, tone.p3);
+        if (a->year > 0) {
+            Date_Text(when, sizeof(when), T(TXT_DATE_MONTH_YEAR), -1, 1, a->month, a->year);
+            dw = Text_Width(FONT_HUB_GLOBE, when, -1);
+            Draw_Text(FONT_HUB_GLOBE, cx + w - TILE_PAD - dw, Text_Mid(FONT_HUB_GLOBE, mid), tone.ink2, when, -1);
+        }
+        Draw_NameFit(FONT_SV_NAME, cx + TILE_PAD, mid, tone.ink, a->raw, 0.5f, w - TILE_PAD * 2.0f - dw - 12.0f);
+    }
+    return y + h;
+}
+
 static float Seen_Club(float y) {
-    bool mine = !SDL_strcmp(hubWho, meProfile.steamId);
-    const char* text = T(mine ? TXT_RATE_CLUB : TXT_PRO_MISSING);
-    float bw = mine ? Caps_Width(FONT_BOXBTN, T(TXT_HUB_SITE), TRACK_BUTTON) + 36.0f : 0.0f;
-    float w = HUB_CW - HUB_PAD * 2.0f - (mine ? bw + 24.0f : 0.0f), body = SDL_max(Hub_Empty(0.0f, 0.0f, w, text, false), mine ? 40.0f : 0.0f);
+    const char* text = T(TXT_RATE_CLUB);
+    float bw = Caps_Width(FONT_BOXBTN, T(TXT_HUB_SITE), TRACK_BUTTON) + 36.0f;
+    float w = HUB_CW - HUB_PAD * 2.0f - bw - 24.0f, body = SDL_max(Hub_Empty(0.0f, 0.0f, w, text, false), 40.0f);
     float ty = Hub_Card(y, HUB_PAD * 2.0f + 40.0f + body, "Quake Club", NULL) + 16.0f;
 
     Hub_Empty(HUB_IN + HUB_PAD, ty, w, text, true);
-    if (mine) {
-        Hub_Button(BTN_HUB_SITE, HUB_IN + HUB_CW - HUB_PAD - bw, ty, T(TXT_HUB_SITE), tone.p3, tone.p4);
-    }
+    Hub_Button(BTN_HUB_SITE, HUB_IN + HUB_CW - HUB_PAD - bw, ty, T(TXT_HUB_SITE), tone.p3, tone.p4);
     return y + HUB_PAD * 2.0f + 40.0f + body;
 }
 
@@ -96,5 +160,6 @@ static float Hub_SeenView(float y) {
     } else {
         y = Rate_Card(y);
     }
-    return Seen_Club(y + HUB_SECTION);
+    y = Seen_Names(y);
+    return SDL_strcmp(hubWho, meProfile.steamId) ? y : Seen_Club(y + HUB_SECTION);
 }

@@ -347,6 +347,21 @@ typedef struct {
 } qlRates_t;
 
 typedef struct {
+    char raw[96];
+    int year, month;
+} qlName_t;
+
+typedef struct {
+    int status, count;
+    qlName_t names[QL_NAMES];
+} qlNames_t;
+
+typedef struct {
+    int status;
+    char addr[64];
+} qlWhere_t;
+
+typedef struct {
     int status;
     int elo, wins, losses, draws, rank, total, left, minGames, played, why;
     bool haveRating, closed, haveRank;
@@ -566,6 +581,8 @@ static void Hub_LoadClans(const char* key, void* out);
 static void Hub_LoadClan(const char* key, void* out);
 static void Hub_LoadFind(const char* key, void* out);
 static void Hub_LoadRates(const char* key, void* out);
+static void Hub_LoadNames(const char* key, void* out);
+static void Hub_LoadWhere(const char* key, void* out);
 static void Url_Escape(const char* in, char* out, size_t size);
 static hubClans_t hubClans, hubClansNext;
 static hubClanPage_t hubClan, hubClanNext;
@@ -576,7 +593,11 @@ static slot_t slotFind = {NULL, {0}, "", "", "", Hub_LoadFind, &hubFindNext, &hu
 static qlRates_t qlMine, qlMineNext, qlSeen, qlSeenNext;
 static slot_t slotMine = {NULL, {0}, "", "", "", Hub_LoadRates, &qlMineNext, &qlMine, sizeof(qlMine), "qlmine"};
 static slot_t slotSeen = {NULL, {0}, "", "", "", Hub_LoadRates, &qlSeenNext, &qlSeen, sizeof(qlSeen), "qlseen"};
-static slot_t* const hubSlots[12] = {&slotPlayer, &slotStats, &slotGames, &slotMatch, &slotRank, &slotDemos, &slotProDemos, &slotClans, &slotClan, &slotFind, &slotMine, &slotSeen};
+static qlNames_t qlNames, qlNamesNext;
+static qlWhere_t qlWhere, qlWhereNext;
+static slot_t slotNames = {NULL, {0}, "", "", "", Hub_LoadNames, &qlNamesNext, &qlNames, sizeof(qlNames), "qlnames"};
+static slot_t slotWhere = {NULL, {0}, "", "", "", Hub_LoadWhere, &qlWhereNext, &qlWhere, sizeof(qlWhere), "qlwhere"};
+static slot_t* const hubSlots[14] = {&slotPlayer, &slotStats, &slotGames, &slotMatch, &slotRank, &slotDemos, &slotProDemos, &slotClans, &slotClan, &slotFind, &slotMine, &slotSeen, &slotNames, &slotWhere};
 static char hubClanSlug[64], findText[64], findAsk[64];
 static int hubClanFrom = HUB_CLANS;
 static int hubClansMode, hubClanMode;
@@ -838,18 +859,125 @@ static bool Shot_Text(const char* option, char* text, size_t size) {
     return n > 0;
 }
 
-static bool Rates_Fetch(const char* id, char* text, int size) {
-    (void)id;
-    return Shot_Text("LAUNCHER_QLSTATS", text, (size_t)size);
-}
-#else
-static bool Rates_Fetch(const char* id, char* text, int size) {
+#endif
+
+static bool Stats_Fetch(const char* option, const char* path, const char* id, char* text, int size) {
     char url[96];
 
-    SDL_snprintf(url, sizeof(url), QLSTATS "/glicko/%s", id);
+#ifdef LAUNCHER_SHOT
+    const char* from = SDL_getenv(option);
+
+    if (!from || SDL_strcmp(from, "red")) {
+        return Shot_Text(option, text, (size_t)size);
+    }
+#else
+    (void)option;
+#endif
+    SDL_strlcpy(url, QLSTATS, sizeof(url));
+    SDL_snprintf(url + SDL_strlen(url), sizeof(url) - SDL_strlen(url), path, id);
     return Http_Get(url, text, size);
 }
-#endif
+
+static void Name_Key(const char* raw, char* out, size_t size) {
+    size_t n = 0;
+
+    for (; *raw && n + 1 < size; raw++) {
+        if (raw[0] == '^' && raw[1] >= '0' && raw[1] <= '9') {
+            raw++;
+        } else if ((unsigned char)*raw >= 0x80 || SDL_isalnum((unsigned char)*raw)) {
+            out[n++] = (char)SDL_tolower((unsigned char)*raw);
+        }
+    }
+    out[n] = '\0';
+}
+
+static bool Name_Older(const qlName_t* a, const qlName_t* b) {
+    return a->year != b->year ? a->year < b->year : a->month < b->month;
+}
+
+static void Names_Add(qlNames_t* q, const char* raw, int year, int month) {
+    qlName_t add;
+    char key[96], other[96];
+    int i, at;
+
+    Name_Key(raw, key, sizeof(key));
+    if (!raw[0] || !SDL_strcmp(key, "anonymous")) {
+        return;
+    }
+    SDL_strlcpy(add.raw, raw, sizeof(add.raw));
+    add.year = year;
+    add.month = month;
+    for (i = 0; i < q->count; i++) {
+        Name_Key(q->names[i].raw, other, sizeof(other));
+        if (key[0] ? !SDL_strcmp(key, other) : !SDL_strcmp(raw, q->names[i].raw)) {
+            if (!Name_Older(&q->names[i], &add)) {
+                return;
+            }
+            q->count--;
+            SDL_memmove(&q->names[i], &q->names[i + 1], (size_t)(q->count - i) * sizeof(q->names[0]));
+            break;
+        }
+    }
+    for (at = 0; at < q->count && !Name_Older(&q->names[at], &add); at++) {
+    }
+    if (at >= QL_NAMES) {
+        return;
+    }
+    q->count = SDL_min(q->count + 1, QL_NAMES);
+    SDL_memmove(&q->names[at + 1], &q->names[at], (size_t)(q->count - at - 1) * sizeof(q->names[0]));
+    q->names[at] = add;
+}
+
+static void Hub_LoadNames(const char* key, void* out) {
+    qlNames_t* q = out;
+    char* text = malloc(HUB_TEXT);
+    const char* p;
+
+    q->status = PRO_FAILED;
+    if (!text || !Stats_Fetch("LAUNCHER_QLNOMBRES", "/aliases/%s.json", key, text, HUB_TEXT)) {
+        free(text);
+        return;
+    }
+    q->status = PRO_MISSING;
+    for (p = text; (p = strstr(p, "\"nick\"")) != NULL; p += 6) {
+        const char *v = Json_Value(p, "\"nick\""), *next = strstr(p + 6, "\"nick\""), *made = strstr(p, "\"created\"");
+        char raw[96], day[16];
+        int year = 0, month = 0;
+
+        if (!v || *v != '"') {
+            continue;
+        }
+        Json_Text(v, raw, sizeof(raw));
+        if (made && (!next || made < next)) {
+            Json_Text(Json_Value(made, "\"created\""), day, sizeof(day));
+            if (SDL_sscanf(day, "%d-%d", &year, &month) != 2) {
+                year = month = 0;
+            }
+        }
+        Names_Add(q, raw, year, month);
+    }
+    q->status = q->count ? PRO_READY : PRO_MISSING;
+    free(text);
+}
+
+static void Hub_LoadWhere(const char* key, void* out) {
+    qlWhere_t* q = out;
+    char text[512];
+
+    q->status = PRO_FAILED;
+    if (!Stats_Fetch("LAUNCHER_QLDONDE", "/api/player/%s/locate", key, text, sizeof(text))) {
+        return;
+    }
+    q->status = PRO_MISSING;
+    if (Json_True(text, "\"ok\"")) {
+        Json_Text(Json_Value(text, "\"server\""), q->addr, sizeof(q->addr));
+        if (Fr_Addr(q->addr)) {
+            q->status = PRO_READY;
+        } else {
+            q->addr[0] = '\0';
+        }
+    }
+}
 
 static void Hub_LoadRates(const char* key, void* out) {
     qlRates_t* q = out;
@@ -857,7 +985,7 @@ static void Hub_LoadRates(const char* key, void* out) {
     int m;
 
     q->status = PRO_FAILED;
-    if (!Rates_Fetch(key, text, sizeof(text)) || !Json_Value(text, "\"players\"")) {
+    if (!Stats_Fetch("LAUNCHER_QLSTATS", "/glicko/%s", key, text, sizeof(text)) || !Json_Value(text, "\"players\"")) {
         return;
     }
     q->status = PRO_MISSING;
@@ -903,6 +1031,7 @@ static void Hub_LoadPlayer(const char* key, void* out) {
     char* text = malloc(HUB_TEXT);
     SDL_DateTime dt;
     bool have;
+    long code;
     int hue;
 
     pl->status = PRO_FAILED;
@@ -912,8 +1041,8 @@ static void Hub_LoadPlayer(const char* key, void* out) {
         return;
     }
     SDL_snprintf(url, sizeof(url), SITE "/api/player/%s", key);
-    if (!Http_Get(url, text, HUB_TEXT) || !Json_Value(text, "\"steamId\"")) {
-        pl->status = text[0] && SDL_strcasestr(text, "not found") ? PRO_MISSING : PRO_FAILED;
+    if (!Http_Ask(url, NULL, text, HUB_TEXT, &code) || !Json_Value(text, "\"steamId\"")) {
+        pl->status = code == 404 ? PRO_MISSING : PRO_FAILED;
         free(text);
         return;
     }
@@ -1202,6 +1331,7 @@ static void Hub_LoadMatch(const char* key, void* out) {
     const char *p, *end;
     SDL_DateTime dt;
     bool have;
+    long code;
     int i;
 
     mt->status = PRO_FAILED;
@@ -1209,8 +1339,8 @@ static void Hub_LoadMatch(const char* key, void* out) {
         return;
     }
     SDL_snprintf(url, sizeof(url), SITE "/api/matches/%s", key);
-    if (!Http_Get(url, text, HUB_TEXT) || !Json_True(text, "\"success\"")) {
-        mt->status = text[0] && SDL_strcasestr(text, "not found") ? PRO_MISSING : PRO_FAILED;
+    if (!Http_Ask(url, NULL, text, HUB_TEXT, &code) || !Json_True(text, "\"success\"")) {
+        mt->status = code == 404 ? PRO_MISSING : PRO_FAILED;
         free(text);
         return;
     }
@@ -1889,6 +2019,7 @@ static bool Hub_Warming(void) {
 }
 
 static void Rates_Want(void);
+static void Stats_Want(void);
 
 static void Hub_Want(void) {
     int i;
@@ -1913,6 +2044,7 @@ static void Hub_Want(void) {
             SDL_snprintf(slotGames.want, sizeof(slotGames.want), "%s|%s|%d", hubWho, hubGamesMode ? hubModeId[hubGamesMode - 1] : "todo", hubPage);
         }
     }
+    Stats_Want();
     if (hubTab == HUB_MATCHES && hubMatchId[0]) {
         SDL_strlcpy(slotMatch.want, hubMatchId, sizeof(slotMatch.want));
     }
@@ -2131,19 +2263,6 @@ static int SDLCALL Live_Thread(void* unused) {
     SDL_SetAtomicInt(&liveState, 2);
     Wake();
     return 0;
-}
-
-static void Name_Key(const char* raw, char* out, size_t size) {
-    size_t n = 0;
-
-    for (; *raw && n + 1 < size; raw++) {
-        if (raw[0] == '^' && raw[1] >= '0' && raw[1] <= '9') {
-            raw++;
-        } else if ((unsigned char)*raw >= 0x80 || SDL_isalnum((unsigned char)*raw)) {
-            out[n++] = (char)SDL_tolower((unsigned char)*raw);
-        }
-    }
-    out[n] = '\0';
 }
 
 static int Who_Match(const player_t* pl, const player_t* list, int n) {
@@ -2663,6 +2782,7 @@ static void Profile_Load(profile_t* pr) {
     const char* p;
     float v;
     bool have, fired;
+    long code;
     int i;
 
     pr->status = PRO_FAILED;
@@ -2671,12 +2791,8 @@ static void Profile_Load(profile_t* pr) {
         return;
     }
     SDL_snprintf(url, sizeof(url), SITE "/api/players/%s/hover-info", pr->steamId);
-    if (!Http_Get(url, text, PRO_TEXT)) {
-        free(text);
-        return;
-    }
-    if (!Json_Value(text, "\"username\"")) {
-        pr->status = SDL_strcasestr(text, "not found") ? PRO_MISSING : PRO_FAILED;
+    if (!Http_Ask(url, NULL, text, PRO_TEXT, &code) || !Json_Value(text, "\"username\"")) {
+        pr->status = code == 404 ? PRO_MISSING : PRO_FAILED;
         free(text);
         return;
     }

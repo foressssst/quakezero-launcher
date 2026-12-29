@@ -1591,7 +1591,7 @@ static float Box_List(float x, float y, float w, int which, bool draw) {
         }
         if (draw) {
             float mid = row + BOX_ROW * 0.5f, sw = 0.0f, nx, room, top = SDL_max(row, boxClipTop), bottom = SDL_min(row + BOX_ROW, boxClipBottom);
-            bool can = pl->steamId[0] && boxOpen && bottom > top && Club_On();
+            bool can = pl->steamId[0] && boxOpen && bottom > top;
 
             Button_Set(BTN_PLR_0 + i, x, top, w, bottom - top, can);
             if (can && heat[BTN_PLR_0 + i] > 0.0f) {

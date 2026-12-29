@@ -637,7 +637,7 @@ static bool Button_Press(int index) {
     if (index >= BTN_MAN_0 && index <= BTN_MAN_MORE) {
         const player_t* pl = index < BTN_MAN_MORE ? &frontLive.men[index - BTN_MAN_0] : NULL;
 
-        if (pl && pl->steamId[0] && Club_On()) {
+        if (pl && pl->steamId[0]) {
             Hub_Open(HUB_PROFILE, pl->steamId);
         } else if (Front_Server()) {
             Box_Show(&Front_Server()->s, !Front_Server()->club);
@@ -653,7 +653,7 @@ static bool Button_Press(int index) {
         return false;
     }
     if (index >= BTN_PLR_0 && index <= BTN_PLR_LAST) {
-        if (index - BTN_PLR_0 < liveCount && Club_On()) {
+        if (index - BTN_PLR_0 < liveCount) {
             Hub_Open(HUB_PROFILE, livePlayers[index - BTN_PLR_0].steamId);
         }
         return false;

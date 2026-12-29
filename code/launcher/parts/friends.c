@@ -936,15 +936,13 @@ static bool Fr_Can(const steamFriend_t* f, int act) {
             return away && Fr_Addr(f->connect);
         case FRA_INVITE:
             return away && myMatch[0] && f->persona != STEAMF_OFF;
-        case FRA_CLUB:
-            return Club_On();
         default:
             return true;
     }
 }
 
 static void Card_Row(const steamFriend_t* f, int act, float y) {
-    static const int labels[FRA_COUNT] = {TXT_FR_JOIN, TXT_SEE_SERVER, TXT_INVITE, TXT_FR_CLUB, TXT_FR_STEAM_PAGE, TXT_FR_CHAT};
+    static const int labels[FRA_COUNT] = {TXT_FR_JOIN, TXT_SEE_SERVER, TXT_INVITE, TXT_FR_PROFILE, TXT_FR_STEAM_PAGE, TXT_FR_CHAT};
     int index = BTN_FR_ACT_0 + act;
     bool sent = act == FRA_INVITE && Fr_MatchInvited(f->id), main = act == FRA_JOIN;
     const char* text = T(sent ? TXT_INVITED : labels[act]);

@@ -497,7 +497,7 @@ static bool Hub_Press(int index) {
         if (hit->kind == HIT_MATCH) {
             hubFrom = v == HUB_PROFILE ? HUB_PROFILE : v == HUB_CLAN ? HUB_CLANS : HUB_MATCHES;
             Hub_Match(hit->id);
-        } else if (hit->kind == HIT_PLAYER && Steam_IdValid(hit->id) && Club_On()) {
+        } else if (hit->kind == HIT_PLAYER && Steam_IdValid(hit->id)) {
             Hub_Open(HUB_PROFILE, hit->id);
             hubGoal[HUB_PROFILE] = hubView[HUB_PROFILE] = 0.0f;
         } else if (hit->kind == HIT_CLAN && Club_On() && Slot_Shows(&slotClans) && hit->index < hubClans.count) {
@@ -556,6 +556,11 @@ static bool Hub_Press(int index) {
             SDL_OpenURL(url);
             return true;
         }
+        case BTN_HUB_JOIN:
+            if (Join_Ready() && Seen_Where()[0]) {
+                SDL_strlcpy(joinNow, Seen_Where(), sizeof(joinNow));
+            }
+            return true;
         case BTN_HUB_STEAM:
         case BTN_HUB_QLSTATS: {
             char url[96];
