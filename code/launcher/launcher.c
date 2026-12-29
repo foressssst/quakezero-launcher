@@ -27,6 +27,7 @@
 #include <objbase.h>
 #include <shobjidl.h>
 #include <shlguid.h>
+#include <shellapi.h>
 #include <shlobj.h>
 #include <tlhelp32.h>
 #else
@@ -140,9 +141,9 @@
 #define SORT_NAME 15
 #define CLOSE_ICON 12.0f
 #ifdef _WIN32
-#define OPTS_ROWS 15
+#define OPTS_ROWS 16
 #else
-#define OPTS_ROWS 13
+#define OPTS_ROWS 14
 #endif
 #define CMD_GROUPS 9
 #define CMD_SIDE 236.0f
@@ -969,15 +970,16 @@ static live_t frontLive;
 static char frontAsked[48];
 static Uint64 frontAskedAt;
 static float frontHeat, frontDim;
-static bool frontClub, frontTurn, rateHome = true;
+static bool frontClub, frontTurn, rateHome = true, watchOn;
 static int rateMode = -1;
 static const char* const hubModeId[HUB_MODES] = {"ca", "duel", "ctf", "ffa", "tdm", "ad", "ft", "dom"};
 static int Mode_Index(const char* id);
 static void Rates_Refresh(void);
-static Uint64 frontTurnAt;
+static Uint64 frontTurnAt, watchAt;
 static bool Front_Due(void);
 static bool Front_Art(void);
 static const listed_t* Front_Server(void);
+static const char* Watch_Map(void);
 static int liveCount, liveNextCount, liveScore[2], liveNextScore[2], boxWant;
 static char liveGame[24], liveNextGame[24], liveNextAddr[48];
 static char liveText[65536];
@@ -1155,4 +1157,5 @@ static unsigned Rd32(const unsigned char* p) {
 #include "parts/report.c"
 #include "parts/beta.c"
 #include "parts/frame.c"
+#include "parts/watch.c"
 #include "parts/main.c"

@@ -487,6 +487,12 @@ static void Option_Pick(int i) {
             optsOpen = true;
             break;
         case 13:
+            watchOn = !watchOn;
+            watchAt = 0;
+            Settings_Save();
+            optsOpen = true;
+            break;
+        case 14:
             Demos_Set(!demosOn);
             demosOn = Demos_On();
             optsOpen = true;

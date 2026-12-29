@@ -432,6 +432,8 @@
   "TXT_SRV_SILENT": "No response",
   "TXT_ROWS_TIGHT": "Compact view",
   "TXT_FRONT_TURN": "Rotate favorites on Home",
+  "TXT_WATCH": "Favorite server alerts",
+  "TXT_WATCH_HEAD": "Someone joined one of your favorite servers",
   "TXT_DEMO_LOCAL": "On this PC",
   "TXT_DEMO_CLUB": "Quake Club servers",
   "TXT_DEMO_NAME": "Demo",

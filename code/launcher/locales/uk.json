@@ -432,6 +432,8 @@
   "TXT_SRV_SILENT": "Немає відповіді",
   "TXT_ROWS_TIGHT": "Компактний вигляд",
   "TXT_FRONT_TURN": "Змінювати обране на головній",
+  "TXT_WATCH": "Сповіщення про обране",
+  "TXT_WATCH_HEAD": "Хтось зайшов на обраний сервер",
   "TXT_DEMO_LOCAL": "На цьому комп’ютері",
   "TXT_DEMO_CLUB": "Сервери Quake Club",
   "TXT_DEMO_NAME": "Демо",

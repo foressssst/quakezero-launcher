@@ -432,6 +432,8 @@
   "TXT_SRV_SILENT": "无响应",
   "TXT_ROWS_TIGHT": "紧凑视图",
   "TXT_FRONT_TURN": "在首页轮换收藏",
+  "TXT_WATCH": "收藏服务器提醒",
+  "TXT_WATCH_HEAD": "有人加入了你收藏的服务器",
   "TXT_DEMO_LOCAL": "此电脑",
   "TXT_DEMO_CLUB": "Quake Club 服务器",
   "TXT_DEMO_NAME": "录像",

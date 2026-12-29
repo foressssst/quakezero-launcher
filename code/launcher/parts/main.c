@@ -662,13 +662,18 @@ int main(int argc, char** argv) {
     while (running) {
         SDL_Event event;
         bool busy = SDL_GetAtomicInt(&jobRun) == RUN_BUSY;
-        bool have = SDL_WaitEventTimeout(&event, idle            ? (busy ? 100 : 500)
+        bool have = SDL_WaitEventTimeout(&event, Watch_Moving()  ? 1
+                                                 : idle          ? (busy || watchLineCount ? 100 : 500)
                                                  : !shown || moving ? 1
                                                  : lastState == CHECK_RUNNING || busy || Snow_Wanted() ? 33
                                                  : inside || findTyping ? 40
                                                                         : 500);
 
         while (have) {
+            if (Watch_Event(&event)) {
+                have = SDL_PollEvent(&event);
+                continue;
+            }
             switch (event.type) {
                 case SDL_EVENT_QUIT:
                 case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
@@ -794,6 +799,7 @@ int main(int argc, char** argv) {
         Game_Poll();
         Taskbar_Update();
         Servers_Poll();
+        Watch_Poll();
 #ifdef LAUNCHER_SHOT
         if (!shot && tourStep < 0) {
 #else
@@ -980,6 +986,7 @@ int main(int argc, char** argv) {
         SDL_WaitThread(checkThread, NULL);
     }
     Friends_Shutdown();
+    Watch_Close();
     if (tray) {
         SDL_DestroyTray(tray);
     }

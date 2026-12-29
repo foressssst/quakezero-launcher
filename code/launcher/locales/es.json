@@ -432,6 +432,8 @@
   "TXT_SRV_SILENT": "Sin respuesta",
   "TXT_ROWS_TIGHT": "Vista compacta",
   "TXT_FRONT_TURN": "Alternar favoritos en Inicio",
+  "TXT_WATCH": "Avisos de favoritos",
+  "TXT_WATCH_HEAD": "Alguien entró a uno de tus servidores favoritos",
   "TXT_DEMO_LOCAL": "En este equipo",
   "TXT_DEMO_CLUB": "Servidores de Quake Club",
   "TXT_DEMO_NAME": "Demo",

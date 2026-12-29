@@ -2743,6 +2743,9 @@ static void Shots_Poll(void) {
     if (boxOpen && Shot_Name(boxServer.map)) {
         Shots_Want(boxServer.map);
     }
+    if (Watch_Map() && Shot_Name(Watch_Map())) {
+        Shots_Want(Watch_Map());
+    }
     if (!shotsJobCount) {
         return;
     }

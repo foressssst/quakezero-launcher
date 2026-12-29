@@ -432,6 +432,8 @@
   "TXT_SRV_SILENT": "Keine Antwort",
   "TXT_ROWS_TIGHT": "Kompakte Ansicht",
   "TXT_FRONT_TURN": "Favoriten im Start wechseln",
+  "TXT_WATCH": "Favoriten-Hinweise",
+  "TXT_WATCH_HEAD": "Jemand ist auf einem deiner Favoriten",
   "TXT_DEMO_LOCAL": "Auf diesem PC",
   "TXT_DEMO_CLUB": "Quake-Club-Server",
   "TXT_DEMO_NAME": "Demo",

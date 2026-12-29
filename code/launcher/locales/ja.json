@@ -432,6 +432,8 @@
   "TXT_SRV_SILENT": "応答なし",
   "TXT_ROWS_TIGHT": "コンパクト表示",
   "TXT_FRONT_TURN": "ホームでお気に入りを切り替え",
+  "TXT_WATCH": "お気に入りの通知",
+  "TXT_WATCH_HEAD": "お気に入りサーバーに人が来ました",
   "TXT_DEMO_LOCAL": "この PC",
   "TXT_DEMO_CLUB": "Quake Club のサーバー",
   "TXT_DEMO_NAME": "デモ",

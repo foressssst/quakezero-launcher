@@ -230,6 +230,8 @@ static void Settings_Load(void) {
     favOwn = !SDL_strcmp(word, "1");
     Cfg_Word(text, "favorites_turn", word, sizeof(word));
     frontTurn = !SDL_strcmp(word, "1");
+    Cfg_Word(text, "favorites_watch", word, sizeof(word));
+    watchOn = !SDL_strcmp(word, "1");
     Cfg_Word(text, "rating_home", word, sizeof(word));
     rateHome = SDL_strcmp(word, "0") != 0;
     Cfg_Word(text, "rating_mode", word, sizeof(word));
@@ -326,6 +328,9 @@ static void Settings_Write(const char* root) {
     }
     if (frontTurn) {
         SDL_strlcat(text, "favorites_turn = 1\n", sizeof(text));
+    }
+    if (watchOn) {
+        SDL_strlcat(text, "favorites_watch = 1\n", sizeof(text));
     }
     if (!rateHome) {
         SDL_strlcat(text, "rating_home = 0\n", sizeof(text));

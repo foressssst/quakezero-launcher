@@ -432,6 +432,8 @@
   "TXT_SRV_SILENT": "Нет ответа",
   "TXT_ROWS_TIGHT": "Компактный вид",
   "TXT_FRONT_TURN": "Менять избранное на главной",
+  "TXT_WATCH": "Уведомления об избранном",
+  "TXT_WATCH_HEAD": "Кто-то зашёл на избранный сервер",
   "TXT_DEMO_LOCAL": "На этом компьютере",
   "TXT_DEMO_CLUB": "Серверы Quake Club",
   "TXT_DEMO_NAME": "Демо",
