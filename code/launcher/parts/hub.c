@@ -1,6 +1,37 @@
+static bool Hub_HasRows(int v) {
+    return v == HUB_SERVERS || v == HUB_DEMOS;
+}
+
+static void Hub_Tight(float x, float mid, float w) {
+    float hot = hubLive ? heat[BTN_HUB_TIGHT] : 0.0f, step = rowsTight ? 4.0f : 6.0f;
+    Uint32 ink = Col_Mix(COL_W70, COL_WHITE, rowsTight ? 1.0f : hot);
+    int i, lines = rowsTight ? 4 : 3;
+
+    Button_Set(BTN_HUB_TIGHT, x, mid - w * 0.5f, w, w, hubLive);
+    if (hot > 0.0f) {
+        Draw_Round(x, mid - w * 0.5f, w, w, ITEM_R, Col_Alpha(COL_HUSH, hot));
+    }
+    for (i = 0; i < lines; i++) {
+        Draw_Rect(x + (w - 14.0f) * 0.5f, mid - 7.0f + step * (float)i, 14.0f, 2.0f, ink);
+    }
+}
+
+static void Draw_Tip(const char* text, float right, float y, float open) {
+    float w = Text_Width(FONT_BODY, text, -1) + 28.0f, keep = slideFade;
+
+    if (open <= 0.0f) {
+        return;
+    }
+    slideFade *= open;
+    Draw_Round(right - w, y, w, 34.0f, ITEM_R, COL_P1);
+    Draw_RoundLine(right - w, y, w, 34.0f, ITEM_R, COL_LINE);
+    Draw_Text(FONT_BODY, right - w + 14.0f, Text_Mid(FONT_BODY, y + 17.0f), COL_W85, text, -1);
+    slideFade = keep;
+}
+
 static void Hub_Head(int v, float shown) {
     static const int names[HUB_VIEWS] = {TXT_HUB_PROFILE, TXT_HUB_GAMES_OF, TXT_HUB_RANKING, TXT_HUB_SERVERS, TXT_HUB_MATCHES, TXT_DEMOS, TXT_NAV_CLANS, TXT_NAV_CLANS, TXT_CMD_TITLE, TXT_WHATS_NEW};
-    float x = HUB_IN, mid = HUB_Y + HEAD_H * 0.5f, w = 36.0f, room = HUB_CW - w - 24.0f, tw, base = slideFade, bx = HUB_X + HUB_W - 14.0f - w, hot;
+    float x = HUB_IN, mid = HUB_Y + HEAD_H * 0.5f, w = 36.0f, room = HUB_CW - w * (Hub_HasRows(v) ? 2.0f : 1.0f) - 24.0f, tw, base = slideFade, bx = HUB_X + HUB_W - 14.0f - w, hot;
     bool who = Slot_Ready(&slotPlayer) && hubPlayer.status == PRO_READY;
     const char* owner = v == HUB_DEMOS ? Demo_Owner() : NULL;
     const char* title = v == HUB_MATCHES && !who ? T(TXT_HUB_MATCHES)
@@ -24,6 +55,9 @@ static void Hub_Head(int v, float shown) {
     textTrack = 0.0f;
     if ((v == HUB_MATCHES && who) || owner) {
         Draw_NameFit(FONT_PANEL, x + tw + 6.0f, mid, COL_WHITE, owner ? owner : hubPlayer.raw, TRACK_HEAD, room - tw - 6.0f);
+    }
+    if (Hub_HasRows(v)) {
+        Hub_Tight(bx - w, mid, w);
     }
     slideFade = base;
     Button_Set(BTN_HUB_CLOSE, bx, mid - w * 0.5f, w, w, hubLive);
@@ -125,6 +159,9 @@ static void Hub_Draw(void) {
         Draw_Round(HUB_X + HUB_W - 10.0f, hubBarTop + (track - thumb) * SDL_clamp(hubView[v] / hubMost[v], 0.0f, 1.0f), 3.0f, thumb, 1.5f,
                    hubDrag ? COL_W70 : COL_DOT);
     }
+    if (hubLive && Hub_HasRows(v)) {
+        Draw_Tip(T(TXT_ROWS_TIGHT), HUB_X + HUB_W - 14.0f, HUB_BODY + 6.0f, SDL_clamp((heat[BTN_HUB_TIGHT] - 0.5f) * 2.0f, 0.0f, 1.0f));
+    }
     slideFade = 1.0f;
     View_Shift(0.0f);
 }
@@ -178,8 +215,8 @@ static void Hub_Pics(void) {
     if (Hub_View() == HUB_DEMOS || Hub_View() == HUB_PROFILE) {
         const slot_t* s = Hub_View() == HUB_DEMOS ? &slotDemos : &slotProDemos;
         const hubDemos_t* ds = Hub_View() == HUB_DEMOS ? &hubDemos : &hubProDemos;
-        int start = Hub_View() == HUB_DEMOS ? SDL_max(0, (int)((hubView[HUB_DEMOS] - 240.0f) / (DEMO_ROW + 12.0f))) : 0;
-        int stop = SDL_min(ds->count, Hub_View() == HUB_DEMOS ? start + 16 : HUB_DEMO_MINI);
+        int start = Hub_View() == HUB_DEMOS ? demoFirst : 0;
+        int stop = SDL_min(ds->count, Hub_View() == HUB_DEMOS ? demoLast + 1 : HUB_DEMO_MINI);
 
         for (i = start; Slot_Ready(s) && ds->status == PRO_READY && i < stop; i++) {
             const hubDemo_t* d = &ds->demos[i];
@@ -367,7 +404,24 @@ static bool Hub_Press(int index) {
         return true;
     }
     if (index >= BTN_SRV_SORT_0 && index <= BTN_SRV_SORT_LAST && v == HUB_SERVERS) {
-        Sort_Click(SORT_SERVERS, index - BTN_SRV_SORT_0);
+        bool own = Srv_Own();
+
+        favOwn = favOwn && !own;
+        if (own && sortBy[SORT_SERVERS].col == index - BTN_SRV_SORT_0) {
+            Settings_Save();
+        } else {
+            Sort_Click(SORT_SERVERS, index - BTN_SRV_SORT_0);
+        }
+        return true;
+    }
+    if (index == BTN_SRV_OWN && v == HUB_SERVERS) {
+        favOwn = !favOwn;
+        Settings_Save();
+        return true;
+    }
+    if (index == BTN_HUB_TIGHT) {
+        rowsTight = !rowsTight;
+        Settings_Save();
         return true;
     }
     if (index == BTN_HUB_SUB_0 + 3 && v == HUB_SERVERS) {
@@ -428,6 +482,10 @@ static bool Hub_Press(int index) {
             Sort_Click(hit->index / 16, hit->index % 16);
         } else if (hit->kind == HIT_SERVER_FAV) {
             Fav_Toggle(hit->id);
+        } else if (hit->kind == HIT_SERVER_UP || hit->kind == HIT_SERVER_DOWN) {
+            Fav_Move(hit->id, hit->kind == HIT_SERVER_UP ? -1 : 1);
+        } else if (hit->kind == HIT_DAY) {
+            Day_Toggle(hit->id);
         } else if (hit->kind == HIT_COMMAND) {
             char line[96];
 
@@ -542,6 +600,7 @@ static void Find_Changed(void) {
         findAt = SDL_GetTicks();
         findPick = 0;
     } else {
+        srvTextAt = SDL_GetTicks();
         hubGoal[Hub_View()] = 0.0f;
     }
 }

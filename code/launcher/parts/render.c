@@ -996,6 +996,25 @@ static void Icon_Search(image_t* image, float size) {
     free(rgba);
 }
 
+static void Icon_Again(image_t* image, float size) {
+    float pts[40];
+    int i, n = 0;
+
+    for (i = 0; i <= 15; i++) {
+        float a = (30.0f + 20.0f * (float)i) * SDL_PI_F / 180.0f;
+
+        pts[n++] = 0.5f + 0.34f * SDL_cosf(a);
+        pts[n++] = 0.5f + 0.34f * SDL_sinf(a);
+    }
+    pts[n] = pts[n - 2];
+    pts[n + 1] = pts[n - 1] - 0.26f;
+    pts[n + 2] = pts[n - 2];
+    pts[n + 3] = pts[n - 1];
+    pts[n + 4] = pts[n - 2] - 0.26f;
+    pts[n + 5] = pts[n - 1];
+    Icon_Lines(image, size, pts, n / 2 + 3, 0.055f);
+}
+
 static void Icons_Load(void) {
     static const float more[6] = {0.2f, 0.64f, 0.5f, 0.36f, 0.8f, 0.64f};
     static const float check[6] = {0.2f, 0.52f, 0.42f, 0.74f, 0.8f, 0.3f};
@@ -1009,6 +1028,7 @@ static void Icons_Load(void) {
     Icon_Lines(&iconSort, SORT_ICON, more, 3, 0.11f);
     Icon_Gear(&iconGear, GEAR_ICON);
     Icon_Search(&iconSearch, SEARCH_ICON);
+    Icon_Again(&iconAgain, AGAIN_ICON);
 }
 
 static void Draw_Color(Uint32 rgba) {

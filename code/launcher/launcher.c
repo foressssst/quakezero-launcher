@@ -140,9 +140,9 @@
 #define SORT_NAME 15
 #define CLOSE_ICON 12.0f
 #ifdef _WIN32
-#define OPTS_ROWS 13
+#define OPTS_ROWS 14
 #else
-#define OPTS_ROWS 11
+#define OPTS_ROWS 12
 #endif
 #define CMD_GROUPS 9
 #define CMD_SIDE 236.0f
@@ -175,6 +175,8 @@
 #define TOP_NAME 104.0f
 #define TOP_GAP 14.0f
 #define SEARCH_ICON 17.0f
+#define AGAIN_ICON 16.0f
+#define AGAIN_TIME 0.6f
 #define SRV_MAX 40
 #define SHOT_MAX 48
 #define THUMB_W 64.0f
@@ -238,6 +240,8 @@
 #define HUB_DEMO_MODES 6
 #define DEMO_ROW 56.0f
 #define SRV_ROW 56.0f
+#define ROW_TIGHT 36.0f
+#define DAYS_MAX 256
 #define SRV_MODES 7
 #define SRV_TABS (SRV_MODES + 4)
 #define DEMO_DAY 40.0f
@@ -279,6 +283,7 @@
 #define MAN_ROW 30.0f
 #define MAN_W 240.0f
 #define FRONT_EVERY 30000u
+#define FRONT_TURN 20000u
 #define MAN_FACE 24.0f
 #define BACK_MIN 900
 #define BACK_BYTES 0x400000
@@ -481,6 +486,7 @@ enum {
     BTN_SERVERS,
     BTN_FRONT_JOIN,
     BTN_FRONT_INFO,
+    BTN_FRONT_STEAM,
     BTN_NEWS,
     BTN_REND_0,
     BTN_REND_1,
@@ -493,6 +499,7 @@ enum {
     BTN_OPT_D,
     BTN_ME,
     BTN_SEARCH,
+    BTN_LOGO,
     BTN_DISCORD,
     BTN_LANG,
     BTN_OPTS,
@@ -518,9 +525,12 @@ enum {
     BTN_INVITE,
     BTN_BOX_CLOSE,
     BTN_BOX_ADDR,
+    BTN_BOX_STAR,
+    BTN_BOX_AGAIN,
     BTN_BOX,
     BTN_VEIL,
     BTN_HUB_CLOSE,
+    BTN_HUB_TIGHT,
     BTN_HUB_SITE,
     BTN_HUB_MODE_0,
     BTN_HUB_SEASON_0 = BTN_HUB_MODE_0 + SRV_TABS,
@@ -534,6 +544,7 @@ enum {
     BTN_HUB_FOLDER,
     BTN_SRV_SORT_0,
     BTN_SRV_SORT_LAST = BTN_SRV_SORT_0 + 3,
+    BTN_SRV_OWN,
     BTN_HUB_ROW_0,
     BTN_HUB = BTN_HUB_ROW_0 + HUB_ROWS,
     BTN_FR_ACT_0,
@@ -699,7 +710,7 @@ extern const unsigned char launcherFlags[];
 
 static SDL_Window* window;
 static SDL_Renderer* renderer;
-static image_t hero, logo, iconMore, iconCheck, iconSlash, iconGear, iconSteam, iconDiscord, iconPlay, iconSeal, iconSearch, iconSort;
+static image_t hero, logo, iconMore, iconCheck, iconSlash, iconGear, iconSteam, iconDiscord, iconPlay, iconSeal, iconSearch, iconSort, iconAgain;
 static float uiScale = 1.0f;
 static const float artBox[4] = {-12.0f, -26.0f, UI_W + 24.0f, UI_H + 24.0f};
 static const char* basePath = "";
@@ -801,6 +812,7 @@ static int findTab, findPick;
 static float moreHeat, moreX;
 static char connectTo[64], demoTo[128], joinNow[64];
 static char srvText[64];
+static Uint64 srvTextAt;
 
 typedef struct {
     const char* name;
@@ -822,7 +834,7 @@ static command_t* cmdList;
 static int cmdCount, cmdGroup;
 static bool cmdFailed;
 static char cmdText[64];
-static bool srvNoEmpty, srvNoFull, favSteamDone;
+static bool srvNoEmpty, srvNoFull, favSteamDone, favOwn, rowsTight;
 #define FAV_MAX 64
 #define REC_MAX 16
 #define SRV_FAV_TAB (SRV_MODES + 2)
@@ -904,11 +916,12 @@ typedef struct {
     char tags[128];
     char need[24];
     int ping, arena;
-    bool club;
+    bool club, locked, loose;
 } listed_t;
-static listed_t srvList[STEAMW_MAX];
-static int srvView[STEAMW_MAX];
-static int srvCount, sidePick[SIDE_ROWS], sideCount, srvShown[48], srvShownCount;
+#define SRV_LIST (STEAMW_MAX + SRV_MAX + FAV_MAX + REC_MAX + 1)
+static listed_t srvList[SRV_LIST];
+static int srvView[SRV_LIST], srvRows[SRV_LIST];
+static int srvCount, srvRowCount, sidePick[SIDE_ROWS], sideCount, srvShown[48], srvShownCount;
 static Uint64 srvAt;
 static int serverCount, serversNextCount, serversTotal;
 static SDL_AtomicInt serversState;
@@ -921,6 +934,7 @@ static bool boxOpen, boxForeign, boxInvite, liveLoaded, liveFailed, liveAgain;
 static Uint64 boxInviteId[BOX_INVITES], boxInvited[64];
 static int boxInvitedCount;
 static float boxHeat, boxGoal, boxView, boxMost, boxPull;
+static Uint64 boxAgainAt;
 static player_t livePlayers[LIVE_MAX], liveNext[LIVE_MAX];
 typedef struct {
     player_t men[LIVE_MAX];
@@ -931,7 +945,8 @@ static live_t frontLive;
 static char frontAsked[48];
 static Uint64 frontAskedAt;
 static float frontHeat, frontDim;
-static bool frontClub;
+static bool frontClub, frontTurn;
+static Uint64 frontTurnAt;
 static bool Front_Due(void);
 static const listed_t* Front_Server(void);
 static int liveCount, liveNextCount, liveScore[2], liveNextScore[2], boxWant;

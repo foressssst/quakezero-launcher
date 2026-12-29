@@ -515,6 +515,7 @@ static void Draw_Top(void) {
         Draw_ImageAt(&hat, LOGO_X + LOGO * (0.04f - HAT_SIZE * 0.5f), TOP_MID - LOGO * (0.55f + HAT_SIZE * 0.5f), LOGO * HAT_SIZE, LOGO * HAT_SIZE, 1.0f, false);
     }
     Draw_Caps(FONT_BRAND, LOGO_X + LOGO + 14.0f, TOP_MID, COL_WHITE, install.active ? "Quake Zero installer" : "Quake Zero", TRACK_CAPS);
+    Button_Set(BTN_LOGO, LOGO_X - 6.0f, TOP_MID - 20.0f, LOGO + 26.0f + Caps_Width(FONT_BRAND, "Quake Zero", TRACK_CAPS), 40.0f, Nav_Shown() && hubOpen);
     Draw_Nav();
 
     x = topLeft + (topFind > 0.0f ? topFind + 8.0f : 0.0f);
@@ -707,6 +708,9 @@ static const char* Front_Short(const char* name) {
 static int Fav_Find(const char* addr);
 static int Rec_Find(const char* addr);
 static bool Srv_Pass(const listed_t* l);
+static bool Srv_IsTyped(const char* addr);
+static void Srv_Where(const server_t* s, char* out, size_t size);
+static void Draw_Star(float cx, float cy, float r, Uint32 rgba);
 
 static bool Side_Taken(int index, bool map) {
     int i;
@@ -725,7 +729,11 @@ static bool Side_Closed(const listed_t* l) {
 
 static int Side_Rank(int index) {
     int k = srvList[index].club ? Srv_Club(srvList[index].s.addr) : -1, rec = Rec_Find(srvList[index].s.addr);
+    int fav = favOwn ? Fav_Find(srvList[index].s.addr) : -1;
 
+    if (fav >= 0) {
+        return fav;
+    }
     return rec >= 0 ? -1 - rec : k >= 0 ? k : SRV_MAX + index;
 }
 
@@ -733,6 +741,9 @@ static bool Side_Fits(int index, int pass) {
     const listed_t* l = &srvList[index];
     bool busy = l->s.players > 0;
 
+    if ((l->loose && (l->ping < 0 || Srv_IsTyped(l->s.addr))) || (l->locked && Fav_Find(l->s.addr) < 0)) {
+        return false;
+    }
     return busy == (pass == 0 || pass == 2) && Srv_Pass(l) && (Fav_Find(l->s.addr) >= 0) == (pass < 2) && !Side_Taken(index, pass == 3) &&
            (pass != 3 || !Side_Closed(l));
 }
@@ -1335,13 +1346,13 @@ static void Draw_More(void) {
 }
 
 static bool Option_On(int i) {
-    const bool on[] = {betaChannel, autoUpdateOn, startupOn, trayOnGame, betaCode[0] && !betaOff, demosOn, qlNameOn};
+    const bool on[] = {betaChannel, autoUpdateOn, startupOn, trayOnGame, betaCode[0] && !betaOff, frontTurn, demosOn, qlNameOn};
 
     return i >= OPTS_TOGGLES && on[i - OPTS_TOGGLES];
 }
 
 static void Option_Row(int i, float x, float y, float open, bool armed) {
-    static const int labels[OPTS_ROWS] = {TXT_OPEN_FOLDER, TXT_RUN_SETUP, TXT_REPAIR, TXT_CHECK_NOW, TXT_OPT_COMMANDS, TXT_REPORT_MENU, TXT_BETA, TXT_AUTO_UPDATE, TXT_STARTUP, TXT_TRAY_GAME, TXT_CLOSED_BETA,
+    static const int labels[OPTS_ROWS] = {TXT_OPEN_FOLDER, TXT_RUN_SETUP, TXT_REPAIR, TXT_CHECK_NOW, TXT_OPT_COMMANDS, TXT_REPORT_MENU, TXT_BETA, TXT_AUTO_UPDATE, TXT_STARTUP, TXT_TRAY_GAME, TXT_CLOSED_BETA, TXT_FRONT_TURN,
 #ifdef _WIN32
                                           TXT_DEMOS_OPEN, TXT_QL_NAME
 #endif
@@ -1362,7 +1373,7 @@ static void Option_Row(int i, float x, float y, float open, bool armed) {
 
 static void Draw_Options(void) {
     static const int heads[4] = {TXT_SET_UPDATES, TXT_SET_GAME, TXT_SET_LAUNCHER, TXT_SET_HELP};
-    static const int groups[4][4] = {{3, 7, 6, 10}, {0, 2, 1, -1}, {8, 9, 11, 12}, {4, 5, -1, -1}};
+    static const int groups[4][5] = {{3, 7, 6, 10, -1}, {0, 2, 1, -1, -1}, {8, 9, 11, 12, 13}, {4, 5, -1, -1, -1}};
     float open = optsHeat * optsHeat * (3.0f - 2.0f * optsHeat), y = 0.0f;
     int g, k;
 
@@ -1380,7 +1391,7 @@ static void Draw_Options(void) {
             Draw_Caps(FONT_SV_HEAD, x + 14.0f, y + Menu_Drop(open) + OPTS_HEAD * 0.5f + 2.0f, Col_Alpha(COL_W70, open), T(heads[g]), 1.1f);
         }
         y += OPTS_HEAD;
-        for (k = 0; k < 4; k++) {
+        for (k = 0; k < 5; k++) {
             if (groups[g][k] >= 0 && groups[g][k] < OPTS_ROWS) {
                 Option_Row(groups[g][k], x, y, open, groups[g][k] == 1 && setupArmed);
                 y += OPTS_ROW;
@@ -1682,12 +1693,29 @@ static void Draw_CopyIcon(float x, float mid, Uint32 ink, Uint32 back) {
     Draw_Round(x + 1.5f, mid - 1.5f, 6.0f, 7.0f, 1.0f, back);
 }
 
+static Uint32 Box_Round(int index, float cx, float cy) {
+    float hot = boxOpen ? heat[index] : 0.0f;
+
+    Button_Set(index, cx - 15.0f, cy - 15.0f, 30.0f, 30.0f, boxOpen);
+    Draw_Round(cx - 15.0f, cy - 15.0f, 30.0f, 30.0f, PILL, Col_Mix(COL_P2, COL_P4, hot));
+    return Col_Mix(COL_W70, COL_WHITE, hot);
+}
+
+static void Box_Tools(float right, float mid) {
+    float turn = SDL_min(Anim_Since(boxAgainAt) / AGAIN_TIME, 1.0f);
+    Uint32 ink = Box_Round(BTN_BOX_STAR, right - 15.0f, mid);
+
+    Draw_Star(right - 15.0f, mid, 7.0f, Fav_Find(boxServer.addr) >= 0 ? COL_WHITE : Col_Alpha(ink, 0.5f));
+    ink = Box_Round(BTN_BOX_AGAIN, right - 53.0f, mid);
+    Draw_Spin(&iconAgain, right - 53.0f - AGAIN_ICON * 0.5f, mid - AGAIN_ICON * 0.5f, 360.0f * turn * (2.0f - turn), ink);
+}
+
 static void Box_Addr(float right, float mid) {
     float h = 30.0f, w, x, hot;
     Uint32 ink, back;
 
     if (!Fr_Addr(boxServer.addr)) {
-        Button_Set(BTN_BOX_ADDR, 0.0f, 0.0f, 0.0f, 0.0f, false);
+        Buttons_Hide(BTN_BOX_ADDR, BTN_BOX_AGAIN);
         return;
     }
     w = Caps_Width(FONT_SV_HEAD, boxServer.addr, 1.1f) + 50.0f;
@@ -1699,6 +1727,7 @@ static void Box_Addr(float right, float mid) {
     Draw_Round(x, mid - h * 0.5f, w, h, PILL, back);
     Draw_Caps(FONT_SV_HEAD, x + 14.0f, mid, ink, boxServer.addr, 1.1f);
     Draw_CopyIcon(x + w - 26.0f, mid, ink, back);
+    Box_Tools(x - 8.0f, mid);
 }
 
 static void Draw_Box(void) {
@@ -1708,6 +1737,7 @@ static void Draw_Box(void) {
     float e = boxHeat * boxHeat * (3.0f - 2.0f * boxHeat), content, bodyH, h, x, y, top, fy, cw, bx, most;
     SDL_Rect clip;
     bool two;
+    int men = liveLoaded ? liveCount : boxServer.players;
 
     if (e <= 0.0f) {
         return;
@@ -1728,9 +1758,9 @@ static void Draw_Box(void) {
     }
     Draw_Rect(x, y + COVER_H, BOX_W, BOX_R, COL_P1);
     if (liveLoaded && !boxForeign) {
-        SDL_snprintf(line, sizeof(line), "%s \xc2\xb7 %d %s %d", T(Live_State(liveGame)), boxServer.players, T(TXT_OF), boxServer.max);
+        SDL_snprintf(line, sizeof(line), "%s \xc2\xb7 %d %s %d", T(Live_State(liveGame)), men, T(TXT_OF), boxServer.max);
     } else if (boxServer.max > 0) {
-        SDL_snprintf(line, sizeof(line), "%d %s %d", boxServer.players, T(TXT_OF), boxServer.max);
+        SDL_snprintf(line, sizeof(line), "%d %s %d", men, T(TXT_OF), boxServer.max);
     } else {
         line[0] = '\0';
     }

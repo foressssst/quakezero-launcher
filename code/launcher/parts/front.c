@@ -87,7 +87,9 @@ static void Back_Poll(void) {
     if (SDL_strcasecmp(want, backLast)) {
         SDL_strlcpy(backLast, want, sizeof(backLast));
 #ifndef LAUNCHER_SHOT
-        Settings_Save();
+        if (!frontTurn) {
+            Settings_Save();
+        }
 #endif
     }
     SDL_strlcpy(backJob, want, sizeof(backJob));
@@ -138,10 +140,56 @@ static void Draw_Back(void) {
     }
 }
 
+static bool Front_Held(void) {
+    return boxOpen || hubOpen || hotButton == BTN_FRONT_JOIN || hotButton == BTN_FRONT_INFO ||
+           (hotButton >= BTN_SIDE_0 && hotButton <= BTN_SIDE_LAST) || (hotButton >= BTN_MAN_0 && hotButton <= BTN_MAN_MORE);
+}
+
+static Uint64 Front_TurnEvery(void) {
+#ifdef LAUNCHER_SHOT
+    const char* v = SDL_getenv("LAUNCHER_VUELTA");
+
+    if (v) {
+        return SDL_strtoull(v, NULL, 10);
+    }
+#endif
+    return FRONT_TURN;
+}
+
+static void Front_Turn(void) {
+    const listed_t* now = Front_Server();
+    int picks[FAV_MAX], pass, i, n = 0;
+
+    if (!frontTurn || !now || !frontTurnAt || Front_Held()) {
+        frontTurnAt = Anim_Now();
+        return;
+    }
+    if (SDL_GetTicks() - frontTurnAt < Front_TurnEvery()) {
+        return;
+    }
+    frontTurnAt = Anim_Now();
+    for (pass = 0; pass < (now->s.players > 0 && Fav_Find(now->s.addr) >= 0 ? 1 : 2) && !n; pass++) {
+        for (i = 0; i < srvCount && n < FAV_MAX; i++) {
+            const listed_t* l = &srvList[i];
+
+            if (l != now && l->ping >= 0 && (pass || l->s.players > 0) && Fav_Find(l->s.addr) >= 0 && Srv_Pass(l)) {
+                picks[n++] = i;
+            }
+        }
+    }
+    if (n) {
+        SDL_strlcpy(frontAddr, srvList[picks[SDL_rand(n)]].s.addr, sizeof(frontAddr));
+#ifdef LAUNCHER_SHOT
+        SDL_Log("vuelta: %s de %d", frontAddr, n);
+#endif
+    }
+}
+
 static const listed_t* Front_Choose(void) {
     const listed_t* l;
 
     Front_Servers();
+    Front_Turn();
     l = Front_Server();
     if (!l && sideCount) {
         l = &srvList[sidePick[0]];
@@ -315,7 +363,7 @@ static void Front_Title(const listed_t* l, float x, float y, float width) {
 
     Front_Men(x, y - 22.0f);
     Button_Set(BTN_FRONT_INFO, x - 8.0f, y - 4.0f, width + 16.0f, TITLE_H + 28.0f, true);
-    SDL_snprintf(line, sizeof(line), "%s - %s", s->mode, Map_Title(s->map));
+    Srv_Where(s, line, sizeof(line));
     Draw_CapsFit(FONT_NAV, x, y + 8.0f, COL_W85, line, TRACK_CAPS, width);
     y += 24.0f;
     tw = Draw_CapsFit(FONT_HERO, x - 2.0f, y + TITLE_H * 0.5f, COL_WHITE, big, 0.6f, width - (l->club ? BOX_SEAL + 16.0f : 0.0f));
@@ -375,7 +423,7 @@ static void Front_Line(int slot, float x, float y, float w, float h) {
     if (l->club) {
         Draw_Seal(tx + tw + 6.0f, mid - 8.0f, SEAL_ICON);
     }
-    SDL_snprintf(line, sizeof(line), "%s - %s", s->mode, Map_Title(s->map));
+    Srv_Where(s, line, sizeof(line));
     Draw_CapsFit(FONT_SV_META, tx, mid + 9.0f, COL_W85, line, 1.0f, room);
     Draw_Count(right, mid, s, true, false);
 }
@@ -394,11 +442,15 @@ static void Front_Tell(float x, float y, float width, int lines, float low) {
 
 static void Front_Cover(void) {
     float w = Front_PlayWidth(300.0f), y = BASE_Y, used = Renderer_Width(), side = 372.0f, right = COL_LEFT + COL_WIDE;
+    float steam = steamMissing && Status_Shown() ? Glass_Width(T(TXT_FR_OPEN_STEAM)) : 0.0f, wide = used + steam + (used > 0.0f && steam > 0.0f ? 10.0f : 0.0f);
     int i;
 
     Front_Play((UI_W - w) * 0.5f, y, w);
-    Draw_Renderer((UI_W - used) * 0.5f, y + PLAY_H + 16.0f, 32.0f);
-    Draw_Status(UI_W * 0.5f, y + PLAY_H + (used > 0.0f ? 72.0f : 28.0f));
+    Draw_Renderer((UI_W - wide) * 0.5f, y + PLAY_H + 16.0f, 32.0f);
+    if (steam > 0.0f) {
+        Draw_Glass(BTN_FRONT_STEAM, (UI_W + wide) * 0.5f - steam, y + PLAY_H + 16.0f, 32.0f, T(TXT_FR_OPEN_STEAM), true);
+    }
+    Draw_Status(UI_W * 0.5f, y + PLAY_H + (wide > 0.0f ? 72.0f : 28.0f));
     Front_Tell(COL_LEFT, y, side, 3, UI_H);
     Front_Head(right - side, y + 9.0f, right);
     for (i = 0; i < SDL_min(sideCount, 3); i++) {

@@ -342,6 +342,7 @@ static bool Heat_Update(float dt, bool notes) {
         }
     }
     moving |= Ease(&boxHeat, boxOpen ? 1.0f : 0.0f, dt * 6.0f);
+    moving |= Anim_Since(boxAgainAt) < AGAIN_TIME;
     moving |= Ease(&reportHeat, reportOpen ? 1.0f : 0.0f, dt * 6.0f);
     moving |= Ease(&betaHeat, betaOpen ? 1.0f : 0.0f, dt * 6.0f);
     moving |= Pull_Decay(&boxPull, dt);
@@ -469,6 +470,12 @@ static void Option_Pick(int i) {
             optsOpen = Beta_Toggle();
             break;
         case 11:
+            frontTurn = !frontTurn;
+            frontTurnAt = 0;
+            Settings_Save();
+            optsOpen = true;
+            break;
+        case 12:
             Demos_Set(!demosOn);
             demosOn = Demos_On();
             optsOpen = true;
@@ -668,8 +675,19 @@ static bool Button_Press(int index) {
             boxInvite = !boxInvite;
             boxGoal = boxView = 0.0f;
             break;
+        case BTN_LOGO:
+            Hub_Close();
+            break;
         case BTN_BOX_ADDR:
             Addr_Copy(boxServer.addr);
+            break;
+        case BTN_BOX_STAR:
+            Fav_Toggle(boxServer.addr);
+            break;
+        case BTN_BOX_AGAIN:
+            boxAgainAt = Anim_Now();
+            liveAgain = true;
+            Live_Poll();
             break;
         case BTN_BOX_CLOSE:
         case BTN_VEIL:
@@ -692,6 +710,10 @@ static bool Button_Press(int index) {
             if (Front_Server() && Join_Ready()) {
                 SDL_strlcpy(joinNow, Front_Server()->s.addr, sizeof(joinNow));
             }
+            break;
+        case BTN_FRONT_STEAM:
+            SDL_OpenURL("steam://open/main");
+            steamChecked = 0;
             break;
         case BTN_FRONT_INFO:
             if (Front_Server()) {

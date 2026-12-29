@@ -226,6 +226,12 @@ static void Settings_Load(void) {
     Addr_Parse(favs, Rec_Add);
     Cfg_Word(text, "favorites_steam", word, sizeof(word));
     favSteamDone = !SDL_strcmp(word, "1");
+    Cfg_Word(text, "favorites_own", word, sizeof(word));
+    favOwn = !SDL_strcmp(word, "1");
+    Cfg_Word(text, "favorites_turn", word, sizeof(word));
+    frontTurn = !SDL_strcmp(word, "1");
+    Cfg_Word(text, "compact", word, sizeof(word));
+    rowsTight = !SDL_strcmp(word, "1");
     Cfg_Word(text, "tray_game", word, sizeof(word));
     trayOnGame = !SDL_strcmp(word, "1");
     Cfg_Word(text, "quakelive_name", word, sizeof(word));
@@ -310,6 +316,15 @@ static void Settings_Write(const char* root) {
     }
     if (favSteamDone) {
         SDL_strlcat(text, "favorites_steam = 1\n", sizeof(text));
+    }
+    if (favOwn) {
+        SDL_strlcat(text, "favorites_own = 1\n", sizeof(text));
+    }
+    if (frontTurn) {
+        SDL_strlcat(text, "favorites_turn = 1\n", sizeof(text));
+    }
+    if (rowsTight) {
+        SDL_strlcat(text, "compact = 1\n", sizeof(text));
     }
     if (trayOnGame) {
         SDL_strlcat(text, "tray_game = 1\n", sizeof(text));

@@ -2,6 +2,10 @@ static steamWorld_t worldRaw[STEAMW_MAX];
 static int hubSrvTab;
 static Uint64 worldAskAt;
 
+static void Srv_Where(const server_t* s, char* out, size_t size) {
+    SDL_snprintf(out, size, "%s%s%s", s->mode, s->mode[0] ? " - " : "", Map_Title(s->map));
+}
+
 static const char* World_Mode(const char* tags) {
     static const char* const keys[] = {"ffa", "duel", "race", "tdm", "clanarena", "ctf", "oneflag", "overload", "harvester", "freezetag", "domination", "a&d", "redrover"};
     static const char* const names[] = {"FFA", "DUEL", "RACE", "TDM", "CA", "CTF", "1FCTF", "OB", "HAR", "FT", "DOM", "A&D", "RR"};
@@ -18,10 +22,23 @@ static const char* World_Mode(const char* tags) {
     return Text_Upper(first);
 }
 
+#ifdef LAUNCHER_SHOT
+static bool World_Alone(void) {
+    const char* v = SDL_getenv("LAUNCHER_MUNDO");
+
+    return v && !SDL_strcmp(v, "solo");
+}
+#endif
+
 static void World_Want(Uint64 every) {
     Uint64 now = SDL_GetTicks();
     int state = SteamW_State();
 
+#ifdef LAUNCHER_SHOT
+    if (World_Alone()) {
+        return;
+    }
+#endif
     if (gameProcess || state == STEAMW_LOADING || (worldAskAt && now - worldAskAt < every && state != STEAMW_IDLE)) {
         return;
     }
@@ -33,7 +50,7 @@ static void World_Want(Uint64 every) {
 static bool World_Fake(void) {
     const char* v = SDL_getenv("LAUNCHER_MUNDO");
 
-    return v && SDL_strcmp(v, "vacio") && SDL_strcmp(v, "real");
+    return v && SDL_strcmp(v, "vacio") && SDL_strcmp(v, "real") && !World_Alone();
 }
 
 static int World_Sample(void) {
@@ -42,8 +59,9 @@ static int World_Sample(void) {
                                           {"Instagib Party", "almostlost", "ffa,instagib", "10.0.0.3:27962"},
                                           {"Old School CTF", "shiningforces", "ctf", "10.0.0.4:27963"},
                                           {"Freeze Tag Pub", "furiousheights", "freezetag", "10.0.0.5:27964"},
-                                          {"TDM 4v4", "hiddenfortress", "tdm", "10.0.0.6:27965"}};
-    static const int nums[][4] = {{14, 16, 0, 38}, {2, 2, 0, 52}, {9, 24, 3, 131}, {6, 16, 0, 160}, {0, 16, 0, 74}, {0, 8, 0, 210}};
+                                          {"TDM 4v4", "hiddenfortress", "tdm", "10.0.0.6:27965"},
+                                          {"CTF Pickup", "siberia", "ctf", "10.0.0.7:27966"}};
+    static const int nums[][5] = {{14, 16, 0, 38, 0}, {2, 2, 0, 52, 0}, {9, 24, 3, 131, 0}, {6, 16, 0, 160, 0}, {0, 16, 0, 74, 0}, {0, 8, 0, 210, 0}, {7, 10, 0, 61, 1}};
     int i, n = (int)SDL_arraysize(rows);
 
     for (i = 0; i < n; i++) {
@@ -58,6 +76,7 @@ static int World_Sample(void) {
         w->max = nums[i][1];
         w->bots = nums[i][2];
         w->ping = nums[i][3];
+        w->password = nums[i][4] != 0;
         w->vac = true;
     }
     return n;
@@ -69,13 +88,21 @@ static int World_Sample(void) {
 #define PING_PASSES 2
 #define PING_CLUB_EVERY 20000
 #define PING_STATUS 1399
+#define CARD_MAX (FAV_MAX + REC_MAX + 1)
 
 typedef struct {
     Uint64 key, sent;
-    int ping, humans, arena, passes;
+    int ping, humans, arena, passes, card;
     bool status;
     char need[24];
 } pingJob_t;
+
+typedef struct {
+    Uint64 key;
+    char name[96], map[32], tags[128];
+    int max;
+    bool locked;
+} srvCard_t;
 
 #ifdef _WIN32
 typedef SOCKET pingSocket_t;
@@ -89,6 +116,9 @@ typedef socklen_t pingLen_t;
 
 static pingJob_t pingJobs[PING_MAX], pingKnown[PING_MAX];
 static int pingJobCount, pingKnownCount;
+static srvCard_t srvCards[CARD_MAX], pingCards[CARD_MAX];
+static int srvCardCount, srvCardNext, pingCardCount;
+static char srvTyped[48];
 static SDL_AtomicInt pingState;
 static Uint64 pingAt, pingClubAt;
 static bool pingIdle;
@@ -142,6 +172,44 @@ static int Ping_Humans(const unsigned char* p, int size) {
         return -1;
     }
     return SDL_max(0, (int)p[2] - (int)p[4]);
+}
+
+static const unsigned char* Info_Text(const unsigned char* p, const unsigned char* end, char* out, size_t size) {
+    size_t n = 0;
+
+    for (; p < end && *p; p++) {
+        if (n + 1 < size) {
+            out[n++] = (char)*p;
+        }
+    }
+    if (size) {
+        out[n] = '\0';
+    }
+    return p < end ? p + 1 : end;
+}
+
+static void Info_Read(const unsigned char* p, int size, srvCard_t* card) {
+    const unsigned char* end = p + size;
+    int extra;
+
+    p = Info_Text(p + 1, end, card->name, sizeof(card->name));
+    p = Info_Text(p, end, card->map, sizeof(card->map));
+    p = Info_Text(p, end, NULL, 0);
+    p = Info_Text(p, end, NULL, 0);
+    if (end - p < 10) {
+        return;
+    }
+    card->max = p[3];
+    card->locked = p[7] != 0;
+    p = Info_Text(p + 9, end, NULL, 0);
+    extra = p < end ? *p++ : 0;
+    p += (extra & 0x80 ? 2 : 0) + (extra & 0x10 ? 8 : 0);
+    if (extra & 0x40) {
+        p = Info_Text(p + 2, end, NULL, 0);
+    }
+    if (extra & 0x20) {
+        Info_Text(p, end, card->tags, sizeof(card->tags));
+    }
 }
 
 static void Ping_Send(pingSocket_t s, Uint64 key, const unsigned char* data, int size) {
@@ -270,6 +338,9 @@ static void Ping_Read(pingSocket_t s, const unsigned char* ask, int size) {
         } else if (reply[4] == 'I') {
             pingJobs[i].ping = (int)SDL_min(SDL_GetTicks() - pingJobs[i].sent, 999);
             pingJobs[i].humans = Ping_Humans(reply + 5, n - 5);
+            if (pingJobs[i].card >= 0) {
+                Info_Read(reply + 5, n - 5, &pingCards[pingJobs[i].card]);
+            }
         }
     }
 }
@@ -414,6 +485,28 @@ static int SDLCALL Ping_Thread(void* unused) {
     return 0;
 }
 
+static srvCard_t* Card_Find(Uint64 key) {
+    int i;
+
+    for (i = 0; i < srvCardCount; i++) {
+        if (srvCards[i].key == key) {
+            return &srvCards[i];
+        }
+    }
+    return NULL;
+}
+
+static void Card_Keep(Uint64 key, const srvCard_t* card) {
+    srvCard_t* kept = Card_Find(key);
+
+    if (!kept) {
+        kept = &srvCards[srvCardNext++ % CARD_MAX];
+        srvCardCount = SDL_min(srvCardCount + 1, CARD_MAX);
+    }
+    *kept = *card;
+    kept->key = key;
+}
+
 static void Ping_Merge(void) {
     int i, old = pingKnownCount;
     bool more = false;
@@ -423,6 +516,9 @@ static void Ping_Merge(void) {
 
         pingJobs[i].passes++;
         more = more || pingJobs[i].passes < PING_PASSES;
+        if (pingJobs[i].card >= 0 && pingJobs[i].ping >= 0) {
+            Card_Keep(pingJobs[i].key, &pingCards[pingJobs[i].card]);
+        }
         if (known) {
             if (pingJobs[i].ping >= 0) {
                 known->ping = known->passes && known->ping >= 0 ? SDL_min(known->ping, pingJobs[i].ping) : pingJobs[i].ping;
@@ -479,15 +575,15 @@ static void Ping_Want(Uint64 every) {
     for (i = 0; all && i < pingKnownCount; i++) {
         pingKnown[i].passes = 0;
     }
-    pingJobCount = 0;
+    pingJobCount = pingCardCount = 0;
     for (i = 0; i < srvCount && pingJobCount < PING_MAX; i++) {
         const pingJob_t* known;
-        bool ours;
+        bool ours, loose = srvList[i].loose;
 
         key = Ping_Key(srvList[i].s.addr);
         known = Ping_Find(key, pingKnownCount);
         ours = Srv_Club(srvList[i].s.addr) >= 0;
-        if (key && (busy ? ours && !known : !known || known->passes < PING_PASSES || (club && ours))) {
+        if (key && (busy ? (ours || loose) && !known : !known || known->passes < PING_PASSES || (club && ours))) {
             pingJobs[pingJobCount].key = key;
             pingJobs[pingJobCount].passes = known ? known->passes : 0;
             pingJobs[pingJobCount].status = ours || pingJobs[pingJobCount].passes == 1;
@@ -496,6 +592,11 @@ static void Ping_Want(Uint64 every) {
             pingJobs[pingJobCount].humans = -1;
             pingJobs[pingJobCount].arena = -1;
             pingJobs[pingJobCount].need[0] = '\0';
+            pingJobs[pingJobCount].card = -1;
+            if (loose && pingCardCount < CARD_MAX) {
+                SDL_zero(pingCards[pingCardCount]);
+                pingJobs[pingJobCount].card = pingCardCount++;
+            }
             pingJobCount++;
         }
     }
@@ -572,14 +673,88 @@ static int SDLCALL Srv_Flipped(const void* a, const void* b) {
     return d ? d : x - y;
 }
 
+static int Srv_Find(const char* addr) {
+    int i;
+
+    for (i = 0; i < srvCount; i++) {
+        if (!SDL_strcmp(srvList[i].s.addr, addr)) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static void Srv_Typed(char* out, size_t size) {
+    const char* p = SDL_strcasestr(srvText, "connect");
+    unsigned long part[4], port = 27960;
+    char* next = NULL;
+    int i;
+
+    out[0] = '\0';
+    if (!srvText[0] || SDL_GetTicks() - srvTextAt < 500) {
+        return;
+    }
+    for (p = p ? p + 7 : srvText; *p == ' ' || *p == '/'; p++) {
+    }
+    for (i = 0; i < 4; i++) {
+        if (!SDL_isdigit((unsigned char)*p)) {
+            return;
+        }
+        part[i] = SDL_strtoul(p, &next, 10);
+        if (part[i] > 255 || (i < 3 && *next != '.')) {
+            return;
+        }
+        p = i < 3 ? next + 1 : next;
+    }
+    if (*p == ':' && SDL_isdigit((unsigned char)p[1])) {
+        port = SDL_strtoul(p + 1, NULL, 10);
+    }
+    SDL_snprintf(out, size, "%lu.%lu.%lu.%lu:%lu", part[0], part[1], part[2], part[3], port);
+    if (!Ping_Key(out)) {
+        out[0] = '\0';
+    }
+}
+
+static bool Srv_IsTyped(const char* addr) {
+    return srvTyped[0] && !SDL_strcmp(addr, srvTyped);
+}
+
+static void Srv_Loose(const char* addr) {
+    const srvCard_t* card = Card_Find(Ping_Key(addr));
+    listed_t* l = &srvList[srvCount];
+
+    if (srvCount >= SRV_LIST || Srv_Find(addr) >= 0) {
+        return;
+    }
+    SDL_zerop(l);
+    l->loose = true;
+    SDL_strlcpy(l->s.addr, addr, sizeof(l->s.addr));
+    if (card) {
+        Server_Name(card->name, l->s.name, sizeof(l->s.name));
+        SDL_strlcpy(l->s.map, card->map, sizeof(l->s.map));
+        SDL_strlcpy(l->s.mode, World_Mode(card->tags), sizeof(l->s.mode));
+        SDL_strlcpy(l->tags, card->tags, sizeof(l->tags));
+        l->s.max = card->max;
+        l->locked = card->locked;
+    }
+    if (!l->s.name[0]) {
+        SDL_strlcpy(l->s.name, addr, sizeof(l->s.name));
+    }
+    Srv_Live(l);
+    srvCount++;
+}
+
 static void Srv_Build(void) {
     Uint64 now = SDL_GetTicks();
     bool seen[SRV_MAX];
+    char typed[sizeof(srvTyped)];
     int n, i, k;
 
-    if (srvAt && now - srvAt < 500 && srvClub == Club_On()) {
+    Srv_Typed(typed, sizeof(typed));
+    if (srvAt && now - srvAt < 500 && srvClub == Club_On() && !SDL_strcmp(typed, srvTyped)) {
         return;
     }
+    SDL_strlcpy(srvTyped, typed, sizeof(srvTyped));
     srvAt = now;
     srvClub = Club_On();
     SDL_zeroa(seen);
@@ -598,9 +773,11 @@ static void Srv_Build(void) {
         if (k >= 0) {
             seen[k] = true;
         }
-        if (w->password || (!w->vac && k < 0)) {
+        if (!w->vac && k < 0 && Fav_Find(w->addr) < 0 && Rec_Find(w->addr) < 0 && !Srv_IsTyped(w->addr)) {
             continue;
         }
+        l->locked = w->password;
+        l->loose = false;
         SDL_strlcpy(l->tags, w->tags, sizeof(l->tags));
         if (k >= 0) {
             l->s = servers[k];
@@ -625,10 +802,11 @@ static void Srv_Build(void) {
         l->club = k >= 0 && Club_On();
         srvCount++;
     }
-    for (k = 0; k < serverCount && srvCount < STEAMW_MAX; k++) {
+    for (k = 0; k < serverCount && srvCount < SRV_LIST; k++) {
         if (!seen[k]) {
             srvList[srvCount].s = servers[k];
             srvList[srvCount].tags[0] = '\0';
+            srvList[srvCount].locked = srvList[srvCount].loose = false;
             Srv_Live(&srvList[srvCount]);
             srvList[srvCount].club = Club_On();
 #ifdef LAUNCHER_SHOT
@@ -639,19 +817,14 @@ static void Srv_Build(void) {
             srvCount++;
         }
     }
-    for (k = 0; k < favCount && srvCount < STEAMW_MAX; k++) {
-        listed_t* l = &srvList[srvCount];
-
-        for (i = 0; i < srvCount && SDL_strcmp(srvList[i].s.addr, favAddr[k]); i++) {
-        }
-        if (i < srvCount) {
-            continue;
-        }
-        SDL_zerop(l);
-        SDL_strlcpy(l->s.addr, favAddr[k], sizeof(l->s.addr));
-        SDL_strlcpy(l->s.name, favAddr[k], sizeof(l->s.name));
-        Srv_Live(l);
-        srvCount++;
+    for (k = 0; k < favCount; k++) {
+        Srv_Loose(favAddr[k]);
+    }
+    for (k = 0; k < recCount; k++) {
+        Srv_Loose(recAddr[k]);
+    }
+    if (srvTyped[0]) {
+        Srv_Loose(srvTyped);
     }
     SDL_qsort(srvList, (size_t)srvCount, sizeof(srvList[0]), Srv_Order);
     for (i = 0; i < srvCount; i++) {
@@ -667,21 +840,13 @@ static bool Shot_World(void) {
     const char* v = SDL_getenv("LAUNCHER_MUNDO");
     int state = SteamW_State();
 
+    if (World_Alone()) {
+        return SDL_GetTicks() > 7000 && SDL_GetAtomicInt(&pingState) == 0 && pingIdle;
+    }
     return !v || SDL_strcmp(v, "real") || ((state == STEAMW_DONE || state == STEAMW_FAILED) && SDL_GetAtomicInt(&pingState) == 0 && pingIdle) || SDL_GetTicks() > 60000;
 #else
     return true;
 #endif
-}
-
-static int Srv_Find(const char* addr) {
-    int i;
-
-    for (i = 0; i < srvCount; i++) {
-        if (!SDL_strcmp(srvList[i].s.addr, addr)) {
-            return i;
-        }
-    }
-    return -1;
 }
 
 static const char* const srvModes[SRV_MODES] = {"CA", "CTF", "DUEL", "TDM", "FFA", "FT", "RACE"};
@@ -884,6 +1049,9 @@ static void Draw_Star(float cx, float cy, float r, Uint32 rgba) {
 static bool Srv_Base(const listed_t* l) {
     const server_t* s = &l->s;
 
+    if (l->locked && !srvText[0] && Fav_Find(s->addr) < 0 && hubSrvTab != SRV_REC_TAB) {
+        return false;
+    }
     if (hubSrvTab == SRV_FAV_TAB || hubSrvTab == SRV_REC_TAB) {
         if ((hubSrvTab == SRV_FAV_TAB ? Fav_Find(s->addr) : Rec_Find(s->addr)) < 0) {
             return false;
@@ -892,7 +1060,7 @@ static bool Srv_Base(const listed_t* l) {
         return false;
     }
     return !srvText[0] || SDL_strcasestr(s->name, srvText) || SDL_strcasestr(s->map, srvText) || SDL_strcasestr(Map_Title(s->map), srvText) ||
-           SDL_strcasestr(s->mode, srvText) || SDL_strcasestr(l->tags, srvText);
+           SDL_strcasestr(s->mode, srvText) || SDL_strcasestr(l->tags, srvText) || SDL_strstr(s->addr, srvText);
 }
 
 static bool Srv_Pass(const listed_t* l) {
@@ -905,7 +1073,54 @@ static bool Srv_Pass(const listed_t* l) {
 }
 
 static bool Srv_Match(const listed_t* l) {
-    return Srv_Pass(l) && Srv_Base(l);
+    return Srv_IsTyped(l->s.addr) || (Srv_Pass(l) && Srv_Base(l));
+}
+
+static bool Srv_Own(void) {
+    return favOwn && hubSrvTab == SRV_FAV_TAB;
+}
+
+static int SDLCALL Srv_ByHand(const void* a, const void* b) {
+    int x = Fav_Find(srvList[*(const int*)a].s.addr), y = Fav_Find(srvList[*(const int*)b].s.addr);
+
+    return (x < 0 ? FAV_MAX : x) - (y < 0 ? FAV_MAX : y);
+}
+
+static void Srv_Rows(void) {
+    int i;
+
+    srvRowCount = 0;
+    for (i = 0; i < srvCount; i++) {
+        if (Srv_Match(&srvList[srvView[i]])) {
+            srvRows[srvRowCount++] = srvView[i];
+        }
+    }
+    if (Srv_Own()) {
+        SDL_qsort(srvRows, (size_t)srvRowCount, sizeof(srvRows[0]), Srv_ByHand);
+    }
+}
+
+static void Fav_Move(const char* addr, int step) {
+    char moved[sizeof(favAddr[0])];
+    int row, from = Fav_Find(addr), to;
+
+    for (row = 0; row < srvRowCount && SDL_strcmp(srvList[srvRows[row]].s.addr, addr); row++) {
+    }
+    if (from < 0 || row + step < 0 || row + step >= srvRowCount) {
+        return;
+    }
+    to = Fav_Find(srvList[srvRows[row + step]].s.addr);
+    if (to < 0) {
+        return;
+    }
+    SDL_strlcpy(moved, favAddr[from], sizeof(moved));
+    if (to < from) {
+        SDL_memmove(favAddr[to + 1], favAddr[to], (size_t)(from - to) * sizeof(favAddr[0]));
+    } else {
+        SDL_memmove(favAddr[from], favAddr[from + 1], (size_t)(to - from) * sizeof(favAddr[0]));
+    }
+    SDL_strlcpy(favAddr[to], moved, sizeof(favAddr[0]));
+    Settings_Save();
 }
 
 static float Srv_Filters(float y) {
@@ -964,6 +1179,10 @@ static void Srv_People(float right, float mid, const server_t* s) {
     nw = Plain_Width(FONT_HUB_RANKNUM, num, 0.0f);
     rw = Plain_Width(FONT_HUB_RANKSTAT, rest, 0.0f) + 2.0f;
     x = right - rw - nw;
+    if (!s->max) {
+        Hub_Plain(FONT_HUB_RANKNUM, right - Plain_Width(FONT_HUB_RANKNUM, "-", 0.0f), mid, tone.ink2, "-", 0.0f);
+        return;
+    }
     Hub_Plain(FONT_HUB_RANKNUM, x, mid - 3.0f, c, num, 0.0f);
     Hub_Plain(FONT_HUB_RANKSTAT, right - rw + 2.0f, mid - 2.0f, tone.ink2, rest, 0.0f);
     x -= 18.0f;
@@ -972,9 +1191,21 @@ static void Srv_People(float right, float mid, const server_t* s) {
     Draw_Fill(right - 64.0f, mid + 10.0f, 64.0f, s);
 }
 
+static void Draw_Lock(float x, float mid, Uint32 ink) {
+    Draw_RoundLine(x + 1.5f, mid - 6.0f, 6.0f, 9.0f, 3.0f, ink);
+    Draw_Round(x, mid - 1.0f, 9.0f, 7.0f, 1.5f, ink);
+}
+
+static void Srv_OwnHead(float x, float ty, float width) {
+    Uint32 ink = favOwn ? COL_WHITE : Col_Mix(tone.ink2, tone.ink, heat[BTN_SRV_OWN] * 0.7f);
+    float w = Draw_CapsFit(FONT_HUB_MONO, x, ty + 10.0f, ink, T(TXT_SRV_OWN), 1.6f, width);
+
+    Hub_Set(BTN_SRV_OWN, x - 6.0f, ty + 2.0f, w + 12.0f, 26.0f);
+}
+
 static void Srv_Head(int sort, float x, float ty, const char* text) {
     int index = BTN_SRV_SORT_0 + sort;
-    bool on = sortBy[SORT_SERVERS].col == sort, right = sort == 1;
+    bool on = sortBy[SORT_SERVERS].col == sort && !Srv_Own(), right = sort == 1;
     float w = Caps_Width(FONT_HUB_MONO, text, 1.6f), ax = right ? x - SORT_ICON - 6.0f : x + w + 6.0f, hot = heat[index];
     Uint32 ink = on ? COL_WHITE : Col_Mix(tone.ink2, tone.ink, hot * 0.7f);
 
@@ -1005,14 +1236,30 @@ static bool Srv_NeedVersion(char* out, size_t size) {
     return out[0] != '\0';
 }
 
+static float Srv_Arrow(int row, int way, float x, float ry, float high) {
+    int next = row + way;
+
+    if (next < 0 || next >= srvRowCount || Fav_Find(srvList[srvRows[next]].s.addr) < 0) {
+        return -1.0f;
+    }
+    return Hub_Hit(way < 0 ? HIT_SERVER_UP : HIT_SERVER_DOWN, row, srvList[srvRows[row]].s.addr, x, ry, 26.0f, high);
+}
+
+static void Draw_Arrow(float x, float mid, bool down, float lit) {
+    Uint32 ink = lit < 0.0f ? Col_Alpha(tone.ink2, 0.3f) : Col_Mix(tone.ink2, tone.ink, lit);
+
+    Draw_Spin(&iconMore, x + 13.0f - MORE_ICON * 0.5f, mid - MORE_ICON * 0.5f, down ? 180.0f : 0.0f, ink);
+}
+
 static float Hub_ServersView(float y) {
     static const char* tabs[SRV_TABS];
     char line[96], need[24], outdated[256];
-    float x = HUB_IN, w = HUB_CW, bw = Caps_Width(FONT_BOXBTN, T(TXT_JOIN), TRACK_BUTTON) + 32.0f;
-    float name = x + 10.0f + 64.0f + 14.0f, end = x + w - 38.0f, ping = end - 84.0f - 24.0f - 70.0f, bx = ping - 16.0f - bw;
+    float x = HUB_IN, w = HUB_CW, bw = Caps_Width(FONT_BOXBTN, T(TXT_JOIN), TRACK_BUTTON) + 32.0f, high = Row_Size();
+    float tw = rowsTight ? 48.0f : 64.0f, th = rowsTight ? 28.0f : 38.0f, name = x + 10.0f + tw + 14.0f;
+    float end = x + w - 38.0f - (Srv_Own() ? 52.0f : 0.0f), ping = end - 84.0f - 24.0f - 70.0f, bx = ping - 16.0f - bw;
     float meta = name + (ping - 16.0f - name) * 0.56f;
     float ty, body;
-    int i, k = 0, shown = 0, hidden = 0, state = SteamW_State();
+    int i, hidden = 0, state = SteamW_State();
     bool steam = SteamF_State() == STEAMF_UP, club = Club_On();
 
     if (!club && hubSrvTab == 1) {
@@ -1031,12 +1278,10 @@ static float Hub_ServersView(float y) {
     World_Want(60000);
     Srv_Build();
     Ping_Want(60000);
+    Srv_Rows();
     srvShownCount = 0;
     for (i = 0; i < srvCount; i++) {
-        bool match = Srv_Match(&srvList[i]);
-
-        shown += match;
-        hidden += !match && Srv_Base(&srvList[i]);
+        hidden += !Srv_Match(&srvList[i]) && Srv_Base(&srvList[i]);
     }
     if (hidden) {
         SDL_snprintf(line, sizeof(line), T(TXT_SRV_HIDDEN), hidden);
@@ -1048,77 +1293,100 @@ static float Hub_ServersView(float y) {
         Hub_Empty(HUB_IN, y + 8.0f, HUB_CW, outdated, true);
         y += HUB_PAD * 2.0f + body + 16.0f;
     }
-    if (!shown) {
+    if (!srvRowCount) {
         bool busy = (steam && state != STEAMW_DONE && state != STEAMW_FAILED) || (!serversLoaded && !serversFailed);
-        const char* note = hidden ? line : T(srvCount ? TXT_SRV_NO_MATCH : busy ? TXT_WORLD_LOADING : TXT_WORLD_EMPTY);
+        bool bare = hubSrvTab == SRV_FAV_TAB && !favCount && !srvText[0];
+        const char* note = hidden ? line : T(bare ? TXT_SRV_ADD : srvCount ? TXT_SRV_NO_MATCH : busy ? TXT_WORLD_LOADING : TXT_WORLD_EMPTY);
 
         body = Hub_Empty(0.0f, 0.0f, w, note, false);
         Hub_Card(y, HUB_PAD * 2.0f + body, NULL, NULL);
         Hub_Empty(HUB_IN, y + 8.0f, HUB_CW, note, true);
         y += HUB_PAD * 2.0f + body;
     } else {
-        ty = Hub_Card(y, HUB_PAD * 2.0f + 28.0f + (float)shown * SRV_ROW, NULL, NULL);
+        ty = Hub_Card(y, HUB_PAD * 2.0f + 28.0f + (float)srvRowCount * high, NULL, NULL);
+        if (hubSrvTab == SRV_FAV_TAB) {
+            Srv_OwnHead(x + 10.0f, ty, name - x - 18.0f);
+        }
         Srv_Head(3, name, ty, T(TXT_COL_SERVER));
         Srv_Head(2, meta, ty, T(TXT_COL_MODE));
         Srv_Head(0, ping, ty, T(TXT_COL_PING));
         Srv_Head(1, end - Caps_Width(FONT_HUB_MONO, T(TXT_COL_PLAYERS), 1.6f), ty, T(TXT_COL_PLAYERS));
-        for (i = 0; i < srvCount; i++) {
-            const listed_t* l = &srvList[srvView[i]];
+        for (i = 0; i < srvRowCount; i++) {
+            const listed_t* l = &srvList[srvRows[i]];
             const server_t* s = &l->s;
             char head[sizeof(s->name)];
             const char *fit, *big;
-            float ry, mid, hot, join, room, at, star;
+            float ry = ty + 28.0f + high * (float)i, mid = ry + high * 0.5f, hot, join, room, at, star, past, up = -1.0f, down = -1.0f;
             bool fav = Fav_Find(s->addr) >= 0;
 
-            if (!Srv_Match(l)) {
-                continue;
-            }
-            ry = ty + 28.0f + SRV_ROW * (float)k++;
-            mid = ry + SRV_ROW * 0.5f;
-            if (!Hub_Visible(ry, SRV_ROW)) {
+            if (!Hub_Visible(ry, high)) {
                 continue;
             }
             if (srvShownCount < (int)SDL_arraysize(srvShown)) {
-                srvShown[srvShownCount++] = srvView[i];
+                srvShown[srvShownCount++] = srvRows[i];
             }
-            hot = Hub_Hit(HIT_SERVER, i, s->addr, x, ry, bx - 7.0f - x, SRV_ROW);
-            hot = SDL_max(hot, Hub_Hit(HIT_SERVER, i, s->addr, bx + bw + 7.0f, ry, x + w - bx - bw - 7.0f - 32.0f, SRV_ROW));
-            star = Hub_Hit(HIT_SERVER_FAV, i, s->addr, x + w - 32.0f, ry, 32.0f, SRV_ROW);
+            hot = Hub_Hit(HIT_SERVER, i, s->addr, x, ry, bx - 7.0f - x, high);
+            hot = SDL_max(hot, Hub_Hit(HIT_SERVER, i, s->addr, bx + bw + 7.0f, ry, end + 6.0f - bx - bw - 7.0f, high));
+            star = Hub_Hit(HIT_SERVER_FAV, i, s->addr, x + w - 32.0f, ry, 32.0f, high);
             hot = SDL_max(hot, star);
             join = Hub_Hit(HIT_SERVER_JOIN, i, s->addr, bx, mid - 15.0f, bw, 30.0f);
             hot = SDL_max(hot, join);
-            Map_Row(s->map, x, ry, w, SRV_ROW, hot);
+            if (Srv_Own() && fav) {
+                up = Srv_Arrow(i, -1, end + 6.0f, ry, high);
+                down = Srv_Arrow(i, 1, end + 32.0f, ry, high);
+                hot = SDL_max(hot, SDL_max(up, down));
+            }
+            Map_Row(s->map, x, ry, w, high, hot);
+            if (Srv_Own() && fav) {
+                Draw_Arrow(end + 6.0f, mid, false, up);
+                Draw_Arrow(end + 32.0f, mid, true, down);
+            }
             if (hot > 0.0f) {
                 Draw_Round(bx, mid - 15.0f, bw, 30.0f, PILL, Col_Alpha(Col_Mix(tone.p4, Col_Mix(tone.p4, tone.ink, 0.12f), join), hot));
                 Hub_CapsCenter(FONT_BOXBTN, bx + bw * 0.5f, mid, Col_Alpha(Col_Mix(tone.ink2, tone.ink, join), hot), T(TXT_JOIN), TRACK_BUTTON);
             }
-            Draw_Thumb(s->map, x + 10.0f, mid - 19.0f, 64.0f, 38.0f);
-            room = meta - name - 14.0f - (l->club ? SEAL_ICON + 6.0f : 0.0f);
+            Draw_Thumb(s->map, x + 10.0f, mid - th * 0.5f, tw, th);
+            room = meta - name - 14.0f - (l->club ? SEAL_ICON + 6.0f : 0.0f) - (l->locked ? 16.0f : 0.0f);
             big = Front_Name(s->name, head, sizeof(head));
+            if (rowsTight) {
+                head[0] = '\0';
+            }
             at = head[0] ? mid - 8.5f : mid;
             fit = Text_Fit(FONT_SV_LIST, big, room);
             Draw_Text(FONT_SV_LIST, name, Text_Mid(FONT_SV_LIST, at), tone.ink, fit, -1);
+            past = name + Text_Width(FONT_SV_LIST, fit, -1) + 6.0f;
             if (l->club) {
-                Draw_Seal(name + Text_Width(FONT_SV_LIST, fit, -1) + 6.0f, at, SEAL_ICON);
+                Draw_Seal(past, at, SEAL_ICON);
+                past += SEAL_ICON + 6.0f;
+            }
+            if (l->locked) {
+                Draw_Lock(past, at, tone.ink2);
             }
             if (head[0]) {
                 Hub_Fit(FONT_HUB_RANKSTAT, name, mid + 10.0f, Col_Mix(tone.ink2, tone.ink, 0.6f), head, meta - name - 14.0f);
             }
-            if (l->arena == 1) {
-                SDL_snprintf(line, sizeof(line), "%s - %s - %s", s->mode, Map_Title(s->map), T(TXT_SRV_ARENA_FULL));
+            if (l->loose && !s->max) {
+                SDL_strlcpy(line, T(Ping_Find(Ping_Key(s->addr), pingKnownCount) ? TXT_SRV_SILENT : TXT_HUB_LOADING), sizeof(line));
             } else {
-                SDL_snprintf(line, sizeof(line), "%s - %s", s->mode, Map_Title(s->map));
+                Srv_Where(s, line, sizeof(line));
+                if (l->arena == 1) {
+                    SDL_strlcat(line, " - ", sizeof(line));
+                    SDL_strlcat(line, T(TXT_SRV_ARENA_FULL), sizeof(line));
+                }
             }
             Draw_CapsFit(FONT_HUB_MONO, meta, mid, tone.ink2, line, 1.6f, (hot > 0.0f ? bx - 10.0f : ping - 16.0f) - meta);
             Srv_Ping(ping, mid, l->ping);
             Srv_People(end, mid, s);
             Draw_Star(x + w - 18.0f, mid, 7.0f, fav ? tone.ink : Col_Alpha(tone.ink2, 0.35f + 0.5f * star));
         }
-        y = ty + 28.0f + (float)shown * SRV_ROW + HUB_PAD;
+        y = ty + 28.0f + (float)srvRowCount * high + HUB_PAD;
         if (hidden) {
             SDL_snprintf(line, sizeof(line), T(TXT_SRV_HIDDEN), hidden);
             y = Hub_Note(y + 16.0f, line);
         }
+    }
+    if (hubSrvTab == SRV_FAV_TAB && (favCount || srvText[0])) {
+        y = Hub_Note(y + 16.0f, T(TXT_SRV_ADD));
     }
     if (!steam) {
         y = Hub_Note(y + 16.0f, T(TXT_WORLD_STEAM));

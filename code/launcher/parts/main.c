@@ -259,6 +259,10 @@ static void Hub_Shot_Open(void) {
     if (option && option[0]) {
         hubSub = SDL_clamp(SDL_atoi(option), 0, 3);
     }
+    option = SDL_getenv("LAUNCHER_HUB_SRV");
+    if (option && option[0]) {
+        hubSrvTab = SDL_clamp(SDL_atoi(option), 0, SRV_TABS - 1);
+    }
     option = SDL_getenv("LAUNCHER_HUB_PAGE");
     if (option && option[0]) {
         hubPage = hubRankPage = SDL_max(1, SDL_atoi(option));

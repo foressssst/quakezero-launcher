@@ -54,7 +54,7 @@ static int Seek_Servers(int* out) {
     for (i = 0; i < srvCount; i++) {
         const server_t* s = &srvList[i].s;
 
-        if (findText[0] ? !Find_Match(s->name) && !Find_Match(s->map) : s->players <= 0) {
+        if (findText[0] ? !Find_Match(s->name) && !Find_Match(s->map) : s->players <= 0 || srvList[i].locked) {
             continue;
         }
         for (j = SDL_min(n, SEEK_ROWS - 1); j > 0 && srvList[out[j - 1]].s.players < s->players; j--) {

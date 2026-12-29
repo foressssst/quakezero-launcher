@@ -195,6 +195,16 @@ static void Hub_Shot(const char* map, float x, float y, float w, float h, float 
     }
 }
 
+static float Row_Size(void) {
+    return rowsTight ? ROW_TIGHT : SRV_ROW;
+}
+
+static void Row_Shot(const char* map, float x, float mid) {
+    float w = rowsTight ? 46.0f : 64.0f, h = rowsTight ? 28.0f : 40.0f;
+
+    Hub_Shot(map, x, mid - h * 0.5f, w, h, THUMB_R, 1.0f);
+}
+
 static float Hub_Initial(const char* raw, float x, float y, float side, float radius, int font) {
     char clean[96], initial[2] = {'?', '\0'};
     const char* c;
@@ -1219,18 +1229,26 @@ static float Row_Fill(int kind, int index, bool profile, float x, float y, float
 static void Demo_Row(const hubDemos_t* ds, int index, bool profile, float x, float y, float w) {
     const hubDemo_t* d = &ds->demos[index];
     char line[160];
-    float col[9], mid = y + DEMO_ROW * 0.5f, nx, bh = 32.0f, by = mid - bh * 0.5f;
+    float col[9], mid = y + Row_Size() * 0.5f, nx, bh = 32.0f, by = mid - bh * 0.5f;
     bool busy = Demo_Busy() && !SDL_strcmp(demoName, d->local), failed = demoFail[0] && !SDL_strcmp(demoFail, d->local);
     Uint32 ink;
 
-    Map_Row(d->map, x, y, w, DEMO_ROW, 0.0f);
+    Map_Row(d->map, x, y, w, Row_Size(), 0.0f);
     Demo_Columns(x + 8.0f, w - 16.0f, col);
-    Hub_Shot(d->map, col[0], mid - 20.0f, 64.0f, 40.0f, THUMB_R, 1.0f);
-    Draw_CapsFit(FONT_HUB_SEASON, col[1], mid - 8.0f, tone.ink, d->server[0] ? Front_Short(d->server) : "-", 0.4f, col[2] - col[1] - 14.0f);
+    Row_Shot(d->map, col[0], mid);
+    SDL_snprintf(line, sizeof(line), "%s - %s", Text_Upper(d->mode), Map_Title(d->map));
+    if (!rowsTight) {
+        Draw_CapsFit(FONT_HUB_SEASON, col[1], mid - 8.0f, tone.ink, d->server[0] ? Front_Short(d->server) : "-", 0.4f, col[2] - col[1] - 14.0f);
+    }
     if (failed) {
-        Hub_Fit(FONT_HUB_DATO, col[1], mid + 9.0f, COL_MAL, T(TXT_DEMO_FAILED), col[2] - col[1] - 14.0f);
+        Hub_Fit(FONT_HUB_DATO, col[1], rowsTight ? mid : mid + 9.0f, COL_MAL, T(TXT_DEMO_FAILED), col[2] - col[1] - 14.0f);
+    } else if (rowsTight) {
+        nx = col[1];
+        if (d->server[0]) {
+            nx += Draw_CapsFit(FONT_HUB_SEASON, nx, mid, tone.ink, Front_Short(d->server), 0.4f, (col[2] - col[1]) * 0.5f) + 10.0f;
+        }
+        Draw_CapsFit(FONT_HUB_MAPLINE, nx, mid, tone.ink2, line, 0.69f, col[2] - nx - 14.0f);
     } else {
-        SDL_snprintf(line, sizeof(line), "%s - %s", Text_Upper(d->mode), Map_Title(d->map));
         Draw_CapsFit(FONT_HUB_MAPLINE, col[1], mid + 9.0f, tone.ink2, line, 0.69f, col[2] - col[1] - 14.0f);
     }
     if (d->raw[0]) {
@@ -1287,40 +1305,85 @@ static void Demo_Row(const hubDemos_t* ds, int index, bool profile, float x, flo
     }
 }
 
-static int Demo_Groups(const hubDemos_t* ds, int count) {
-    int i, n = 0;
+static char foldDays[DAYS_MAX][12];
+static int foldCount;
 
-    for (i = 0; i < count; i++) {
-        n += !i || SDL_strcmp(ds->demos[i].day, ds->demos[i - 1].day);
+static int Day_Folded(const char* day) {
+    int i;
+
+    for (i = foldCount - 1; i >= 0 && SDL_strcmp(foldDays[i], day); i--) {
     }
-    return n;
+    return i;
 }
 
+static void Day_Toggle(const char* day) {
+    int i = Day_Folded(day);
+
+    if (i >= 0) {
+        SDL_memmove(foldDays[i], foldDays[i + 1], (size_t)(foldCount - i - 1) * sizeof(foldDays[0]));
+        foldCount--;
+    } else if (foldCount < DAYS_MAX) {
+        SDL_strlcpy(foldDays[foldCount++], day, sizeof(foldDays[0]));
+    }
+}
+
+static void Day_Head(const char* day, int count, bool first, float x, float y, float w) {
+    char name[64], more[16];
+    bool folded = Day_Folded(day) >= 0;
+    float mid = y + DEMO_DAY * 0.5f + 4.0f, at = x + 8.0f, hot;
+
+    if (!first) {
+        Draw_Hair(x + 8.0f, y + 6.0f, w - 16.0f, Col_Alpha(tone.ink2, 0.18f));
+    }
+    hot = Hub_Hit(HIT_DAY, 0, day, x, y + 8.0f, w, DEMO_DAY - 8.0f);
+    Demo_DayName(day, name, sizeof(name));
+    Draw_Caps(FONT_HUB_SEASON, at, mid, folded ? Col_Mix(tone.ink2, tone.ink, hot) : tone.ink, name, 0.78f);
+    at += Caps_Width(FONT_HUB_SEASON, name, 0.78f) + 6.0f;
+    Draw_Spin(&iconMore, at, mid - MORE_ICON * 0.5f, folded ? 90.0f : 180.0f, Col_Mix(Col_Alpha(tone.ink2, 0.6f), tone.ink, hot));
+    if (folded) {
+        SDL_snprintf(more, sizeof(more), "%d", count);
+        Hub_Plain(FONT_HUB_DATO, at + MORE_ICON + 6.0f, mid, tone.ink2, more, 0.0f);
+    }
+}
+
+static int demoFirst, demoLast = -1;
+
 static float Demo_ListHeight(const hubDemos_t* ds, int count) {
-    return 28.0f + (float)Demo_Groups(ds, count) * DEMO_DAY + (float)count * DEMO_ROW;
+    float h = 28.0f;
+    int i;
+
+    for (i = 0; i < count; i++) {
+        h += !i || SDL_strcmp(ds->demos[i].day, ds->demos[i - 1].day) ? DEMO_DAY : 0.0f;
+        h += Day_Folded(ds->demos[i].day) < 0 ? Row_Size() : 0.0f;
+    }
+    return h;
 }
 
 static float Demo_List(const hubDemos_t* ds, int count, bool profile, float x, float y, float w) {
-    char day[64];
-    int i;
+    int i, n;
 
+    demoFirst = count;
+    demoLast = -1;
     Demo_Head(x, w, y + 10.0f);
     y += 28.0f;
     for (i = 0; i < count; i++) {
         if (!i || SDL_strcmp(ds->demos[i].day, ds->demos[i - 1].day)) {
+            for (n = 1; i + n < count && !SDL_strcmp(ds->demos[i].day, ds->demos[i + n].day); n++) {
+            }
             if (Hub_Visible(y, DEMO_DAY)) {
-                if (i) {
-                    Draw_Hair(x + 8.0f, y + 6.0f, w - 16.0f, Col_Alpha(tone.ink2, 0.18f));
-                }
-                Demo_DayName(ds->demos[i].day, day, sizeof(day));
-                Draw_Caps(FONT_HUB_SEASON, x + 8.0f, y + DEMO_DAY * 0.5f + 4.0f, tone.ink, day, 0.78f);
+                Day_Head(ds->demos[i].day, n, !i, x, y, w);
             }
             y += DEMO_DAY;
         }
-        if (Hub_Visible(y, DEMO_ROW)) {
-            Demo_Row(ds, i, profile, x, y, w);
+        if (Day_Folded(ds->demos[i].day) >= 0) {
+            continue;
         }
-        y += DEMO_ROW;
+        if (Hub_Visible(y, Row_Size())) {
+            Demo_Row(ds, i, profile, x, y, w);
+            demoFirst = SDL_min(demoFirst, i);
+            demoLast = i;
+        }
+        y += Row_Size();
     }
     return y;
 }
@@ -1493,15 +1556,17 @@ static void Local_Folder(void) {
 
 static void Local_Row(const localDemo_t* d, int index, float x, float y, const float* col, bool days) {
     char line[160], size[24], when[24];
-    float mid = y + LOCAL_ROW * 0.5f, bh = 32.0f, by = mid - bh * 0.5f;
+    float mid = y + Row_Size() * 0.5f, bh = 32.0f, by = mid - bh * 0.5f;
     Uint32 ink;
 
-    Map_Row(d->map, x, y, HUB_CW, LOCAL_ROW, 0.0f);
-    Hub_Shot(d->map, x + 8.0f, mid - 20.0f, 64.0f, 40.0f, THUMB_R, 1.0f);
+    Map_Row(d->map, x, y, HUB_CW, Row_Size(), 0.0f);
+    Row_Shot(d->map, x + 8.0f, mid);
     if (d->map[0]) {
         SDL_snprintf(line, sizeof(line), "%s - %s", Text_Upper(d->mode), Map_Title(d->map));
-        Draw_CapsFit(FONT_HUB_SEASON, col[0], mid - 8.0f, tone.ink, line, 0.4f, col[1] - col[0] - 14.0f);
-        Hub_Fit(FONT_HUB_DATO, col[0], mid + 10.0f, tone.ink2, d->file, col[1] - col[0] - 14.0f);
+        Draw_CapsFit(FONT_HUB_SEASON, col[0], rowsTight ? mid : mid - 8.0f, tone.ink, line, 0.4f, col[1] - col[0] - 14.0f);
+        if (!rowsTight) {
+            Hub_Fit(FONT_HUB_DATO, col[0], mid + 10.0f, tone.ink2, d->file, col[1] - col[0] - 14.0f);
+        }
     } else {
         Hub_Fit(FONT_HUB_RIVAL, col[0], mid, tone.ink, d->title, col[1] - col[0] - 14.0f);
     }
@@ -1518,10 +1583,9 @@ static void Local_Row(const localDemo_t* d, int index, float x, float y, const f
 }
 
 static float Local_View(float y, float top) {
-    char day[64];
     float x = HUB_IN, w = HUB_CW, bw = Caps_Width(FONT_BOXBTN, T(TXT_DEMO_FOLDER), TRACK_BUTTON) + 36.0f;
     float col[4], ty, body, ry;
-    int i, groups = 0;
+    int i, n;
     bool days = sortBy[SORT_LOCAL].col == 1;
 
     Hub_Button(BTN_HUB_FOLDER, HUB_IN + HUB_CW - bw, top, T(TXT_DEMO_FOLDER), tone.p3, tone.p4);
@@ -1534,10 +1598,10 @@ static float Local_View(float y, float top) {
         Hub_Empty(HUB_IN, y + 8.0f, HUB_CW, T(TXT_DEMO_LOCAL_EMPTY), true);
         return y + HUB_PAD * 2.0f + body;
     }
-    for (i = 0; days && i < localCount; i++) {
-        groups += !i || SDL_strcmp(localDemos[i].day, localDemos[i - 1].day);
+    for (body = 28.0f, i = 0; i < localCount; i++) {
+        body += days && (!i || SDL_strcmp(localDemos[i].day, localDemos[i - 1].day)) ? DEMO_DAY : 0.0f;
+        body += !days || Day_Folded(localDemos[i].day) < 0 ? Row_Size() : 0.0f;
     }
-    body = 28.0f + (float)groups * DEMO_DAY + (float)localCount * LOCAL_ROW;
     ty = Hub_Card(y, HUB_PAD * 2.0f + body, NULL, NULL);
     col[3] = x + w - 8.0f - 32.0f;
     col[2] = col[3] - 14.0f - 72.0f;
@@ -1549,19 +1613,20 @@ static float Local_View(float y, float top) {
     ry = ty + 28.0f;
     for (i = 0; i < localCount; i++) {
         if (days && (!i || SDL_strcmp(localDemos[i].day, localDemos[i - 1].day))) {
+            for (n = 1; i + n < localCount && !SDL_strcmp(localDemos[i].day, localDemos[i + n].day); n++) {
+            }
             if (Hub_Visible(ry, DEMO_DAY)) {
-                if (i) {
-                    Draw_Hair(x + 8.0f, ry + 6.0f, w - 16.0f, Col_Alpha(tone.ink2, 0.18f));
-                }
-                Demo_DayName(localDemos[i].day, day, sizeof(day));
-                Draw_Caps(FONT_HUB_SEASON, x + 8.0f, ry + DEMO_DAY * 0.5f + 4.0f, tone.ink, day, 0.78f);
+                Day_Head(localDemos[i].day, n, !i, x, ry, w);
             }
             ry += DEMO_DAY;
         }
-        if (Hub_Visible(ry, LOCAL_ROW)) {
+        if (days && Day_Folded(localDemos[i].day) >= 0) {
+            continue;
+        }
+        if (Hub_Visible(ry, Row_Size())) {
             Local_Row(&localDemos[i], i, x, ry, col, days);
         }
-        ry += LOCAL_ROW;
+        ry += Row_Size();
     }
     return y + HUB_PAD * 2.0f + body;
 }
