@@ -139,6 +139,7 @@
   "TXT_RATE_PUBLIC": "Quake Live の公開サーバー",
   "TXT_RATE_NONE": "QLStats の ELO はまだありません。",
   "TXT_RATE_FAILED": "QLStats に接続できませんでした。",
+  "TXT_RATE_PAST": "QLStats の ELO が変わるたびに、ランチャーがこのパソコンに記録します。このモードの記録が 2 件になるとグラフが表示されます。",
   "TXT_RATE_CLUB": "quakeclub.com で Steam にサインインすると、Quake Club のプロフィール、試合、ランキングをここで見られます。",
   "TXT_HUB_PROFILE": "プロフィール",
   "TXT_HUB_MATCHES": "試合",

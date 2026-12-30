@@ -139,6 +139,7 @@
   "TXT_RATE_PUBLIC": "Quake Live 公共服务器",
   "TXT_RATE_NONE": "QLStats 上尚无 ELO。",
   "TXT_RATE_FAILED": "无法连接 QLStats。",
+  "TXT_RATE_PAST": "每当你的 QLStats ELO 发生变化，启动器都会将其保存在这台电脑上。此模式有两条记录后就会显示图表。",
   "TXT_RATE_CLUB": "在 quakeclub.com 使用 Steam 登录，即可在此查看你的 Quake Club 个人资料、比赛和排行榜。",
   "TXT_HUB_PROFILE": "个人资料",
   "TXT_HUB_MATCHES": "比赛",

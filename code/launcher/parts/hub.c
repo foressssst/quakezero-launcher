@@ -397,7 +397,10 @@ static bool Hub_Press(int index) {
     if (index >= BTN_HUB_MODE_0 && index < BTN_HUB_SEASON_0) {
         int i = index - BTN_HUB_MODE_0;
 
-        if (v == HUB_PROFILE && i < HUB_MODES) {
+        if (v == HUB_PROFILE && i < HUB_MODES && Hub_Seen()) {
+            rateMode = i;
+            Settings_Save();
+        } else if (v == HUB_PROFILE && i < HUB_MODES) {
             hubMode = i;
         } else if (v == HUB_DEMOS && i <= HUB_DEMO_MODES) {
             hubDemoMode = i;

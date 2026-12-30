@@ -108,16 +108,14 @@ static bool Hub_Visible(float y, float h) {
 }
 
 static void Acc_Text(float acc, char* out, size_t size) {
-    char* comma;
+    size_t len;
 
     SDL_snprintf(out, size, "%.1f", acc);
-    comma = SDL_strchr(out, '.');
-    if (comma) {
-        *comma = ',';
-        if (comma[1] == '0' && !comma[2]) {
-            *comma = '\0';
-        }
+    len = SDL_strlen(out);
+    if (len > 2 && out[len - 1] == '0') {
+        out[len - 2] = '\0';
     }
+    Point_Text(out);
 }
 
 static const char* Map_Title(const char* map) {
@@ -673,6 +671,7 @@ static float Hub_StatsCard(float y) {
 
     o = Hub_Tile(x, ty, w, h, T(TXT_HUB_KD), tone.p3);
     SDL_snprintf(line, sizeof(line), "%.2f", Roll_Get("kd", st->kills > 0 ? (float)st->kills / (float)SDL_max(st->deaths, 1) : 0.0f, true));
+    Point_Text(line);
     Hub_Figure(x + TILE_PAD, ty + o + 59.3f, w - TILE_PAD * 2.0f, line);
     Num_Text(st->kills, a, sizeof(a));
     Num_Text(st->deaths, b, sizeof(b));
@@ -701,13 +700,15 @@ static float Hub_StatsCard(float y) {
     return y + HUB_PAD * 2.0f + 24.0f + 16.0f + h;
 }
 
-static int Chart_Points(const hubStats_t* st, float x, float y, float w, float h, float* px, float* py, float* lo, float* hi) {
+static void Date_Text(char* out, size_t size, const char* pattern, int weekday, int day, int month, int year);
+
+static int Chart_Points(const eloLine_t* e, float x, float y, float w, float h, float* px, float* py, float* lo, float* hi) {
     float minE = 1e9f, maxE = -1e9f, range, pad, m[HUB_ELO_MAX], d[HUB_ELO_MAX], vy[HUB_ELO_MAX], step;
-    int n = st->eloCount, i, k, sub, count = 0;
+    int n = e->count, i, k, sub, count = 0;
 
     for (i = 0; i < n; i++) {
-        minE = SDL_min(minE, (float)st->eloValue[i]);
-        maxE = SDL_max(maxE, (float)st->eloValue[i]);
+        minE = SDL_min(minE, (float)e->value[i]);
+        maxE = SDL_max(maxE, (float)e->value[i]);
     }
     range = maxE - minE > 0.0f ? maxE - minE : 100.0f;
     pad = range * 0.15f;
@@ -715,7 +716,7 @@ static int Chart_Points(const hubStats_t* st, float x, float y, float w, float h
     *hi = maxE + pad;
     step = w / (float)(n - 1);
     for (i = 0; i < n; i++) {
-        vy[i] = y + 8.0f + (1.0f - ((float)st->eloValue[i] - *lo) / (*hi - *lo)) * (h - 16.0f);
+        vy[i] = y + 8.0f + (1.0f - ((float)e->value[i] - *lo) / (*hi - *lo)) * (h - 16.0f);
     }
     for (i = 0; i < n - 1; i++) {
         d[i] = (vy[i + 1] - vy[i]) / step;
@@ -777,9 +778,22 @@ static void Chart_Vertex(int i, float x, float y, SDL_FColor c) {
     chartV[i].tex_coord.y = 0.0f;
 }
 
-static void Hub_Chart(float x, float y, float w, float h) {
+static void Line_Date(const char* date, char* out, size_t size) {
+    SDL_DateTime now;
+    SDL_Time t;
+    int y, m, d;
+
+    if (SDL_strlen(date) == 10 && (date[4] == '-' ? SDL_sscanf(date, "%d-%d-%d", &y, &m, &d) : SDL_sscanf(date, "%d-%d-%d", &d, &m, &y)) == 3) {
+        bool same = SDL_GetCurrentTime(&t) && SDL_TimeToDateTime(t, &now, true) && now.year == y;
+
+        Date_Text(out, size, T(same ? TXT_DATE_DAY_MONTH : TXT_DATE_MONTH_YEAR), -1, d, m, y);
+        return;
+    }
+    SDL_strlcpy(out, date, size);
+}
+
+static void Hub_Chart(const eloLine_t* e, float x, float y, float w, float h) {
     static float px[HUB_CHART_PTS], py[HUB_CHART_PTS];
-    const hubStats_t* st = &hubStats;
     SDL_FColor fill, line, clear;
     float lo, hi, half = 1.25f, feather = 0.6f / uiScale;
     char text[48], num[24];
@@ -789,7 +803,7 @@ static void Hub_Chart(float x, float y, float w, float h) {
     line = Chart_Color(tone.gold, 1.0f);
     clear = Chart_Color(tone.gold, 0.0f);
 
-    n = Chart_Points(st, x, y, w, h, px, py, &lo, &hi);
+    n = Chart_Points(e, x, y, w, h, px, py, &lo, &hi);
     for (i = 0; i < n; i++) {
         Chart_Vertex(nv++, px[i], py[i], fill);
         Chart_Vertex(nv++, px[i], y + h, fill);
@@ -832,22 +846,23 @@ static void Hub_Chart(float x, float y, float w, float h) {
     Hub_Plain(FONT_HUB_AXIS, x + 8.0f, y + h - 6.0f - 6.0f, tone.ink2, num, 0.0f);
     if (hubLive && hubMouseX >= x && hubMouseX <= x + w && hubMouseY >= y && hubMouseY <= y + h && hubMouseY >= hubClipTop &&
         hubMouseY <= hubClipBottom) {
-        int k = (int)SDL_floorf((hubMouseX - x) / w * (float)(st->eloCount - 1) + 0.5f);
+        int k = (int)SDL_floorf((hubMouseX - x) / w * (float)(e->count - 1) + 0.5f);
         float dx, dy, gw, gh, gx, w1, w2, w3 = 0.0f;
         const char* change = NULL;
-        char up[32];
+        char up[32], when[48];
 
-        k = SDL_clamp(k, 0, st->eloCount - 1);
-        dx = x + w * (float)k / (float)(st->eloCount - 1);
-        dy = y + 8.0f + (1.0f - ((float)st->eloValue[k] - lo) / (hi - lo)) * (h - 16.0f);
+        k = SDL_clamp(k, 0, e->count - 1);
+        dx = x + w * (float)k / (float)(e->count - 1);
+        dy = y + 8.0f + (1.0f - ((float)e->value[k] - lo) / (hi - lo)) * (h - 16.0f);
         Draw_Round(dx - 5.0f, dy - 5.0f, 10.0f, 10.0f, 5.0f, tone.p2);
         Draw_Round(dx - 3.0f, dy - 3.0f, 6.0f, 6.0f, 3.0f, tone.gold);
-        Num_Text(st->eloValue[k], num, sizeof(num));
+        Num_Text(e->value[k], num, sizeof(num));
         SDL_snprintf(text, sizeof(text), T(TXT_HUB_ELO_AT), num);
         w1 = Text_Width(FONT_HUB_GLOBEB, text, -1);
-        w2 = Text_Width(FONT_HUB_GLOBE, st->eloDate[k], -1);
-        if (st->eloChange[k] != 0) {
-            SDL_snprintf(up, sizeof(up), T(st->eloChange[k] > 0 ? TXT_HUB_UP : TXT_HUB_DOWN), SDL_abs(st->eloChange[k]));
+        Line_Date(e->date[k], when, sizeof(when));
+        w2 = Text_Width(FONT_HUB_GLOBE, when, -1);
+        if (e->change[k] != 0) {
+            SDL_snprintf(up, sizeof(up), T(e->change[k] > 0 ? TXT_HUB_UP : TXT_HUB_DOWN), SDL_abs(e->change[k]));
             change = up;
             w3 = Text_Width(FONT_HUB_GLOBE, up, -1);
         }
@@ -856,9 +871,9 @@ static void Hub_Chart(float x, float y, float w, float h) {
         gx = (dx - x) / w > 0.75f ? dx - gw : dx;
         Draw_Round(gx, y + 8.0f, gw, gh, 6.0f, tone.p4);
         Hub_Plain(FONT_HUB_GLOBEB, gx + 10.0f, y + 8.0f + 6.0f + 8.0f, tone.ink, text, 0.0f);
-        Hub_Plain(FONT_HUB_GLOBE, gx + 10.0f, y + 8.0f + 6.0f + 17.0f + 7.5f, tone.ink2, st->eloDate[k], 0.0f);
+        Hub_Plain(FONT_HUB_GLOBE, gx + 10.0f, y + 8.0f + 6.0f + 17.0f + 7.5f, tone.ink2, when, 0.0f);
         if (change) {
-            Hub_Plain(FONT_HUB_GLOBE, gx + 10.0f, y + 8.0f + 6.0f + 33.0f + 7.5f, st->eloChange[k] > 0 ? COL_OK : COL_MAL, change, 0.0f);
+            Hub_Plain(FONT_HUB_GLOBE, gx + 10.0f, y + 8.0f + 6.0f + 33.0f + 7.5f, e->change[k] > 0 ? COL_OK : COL_MAL, change, 0.0f);
         }
     }
 }
@@ -869,7 +884,7 @@ static float Hub_HistoryCard(float y) {
 
     if (hubSeason == 0) {
         note = T(TXT_HUB_HISTORY_S1);
-    } else if (hubStats.eloCount < 2) {
+    } else if (hubStats.line.count < 2) {
         note = T(TXT_HUB_HISTORY_FEW);
     }
     if (note) {
@@ -879,7 +894,7 @@ static float Hub_HistoryCard(float y) {
     if (note) {
         Hub_Empty(HUB_IN + HUB_PAD, ty, HUB_CW - HUB_PAD * 2.0f, note, true);
     } else if (Hub_Visible(ty, body)) {
-        Hub_Chart(HUB_IN + HUB_PAD, ty, HUB_CW - HUB_PAD * 2.0f, body);
+        Hub_Chart(&hubStats.line, HUB_IN + HUB_PAD, ty, HUB_CW - HUB_PAD * 2.0f, body);
     }
     return y + HUB_PAD * 2.0f + 24.0f + 16.0f + body;
 }
@@ -1087,6 +1102,7 @@ static float Hub_Status(float y, const slot_t* s, int failText) {
 }
 
 static float Hub_SeenView(float y);
+static bool Hub_Seen(void);
 static float Rate_Card(float y);
 
 static float Hub_ProfileView(float y) {
@@ -1099,7 +1115,7 @@ static float Hub_ProfileView(float y) {
     if (!hubWho[0]) {
         return Hub_Note(y, T(TXT_PRO_MISSING));
     }
-    if (!Club_On() || (Slot_Ready(&slotPlayer) && hubPlayer.status == PRO_MISSING)) {
+    if (Hub_Seen()) {
         return Hub_SeenView(y);
     }
     if (!Slot_Ready(&slotPlayer) || hubPlayer.status != PRO_READY) {
@@ -1913,6 +1929,7 @@ static float Hub_RankView(float y) {
         if (clutch) {
             if (r->haveLast && r->counted >= HUB_RANK_LEAST) {
                 SDL_snprintf(line, sizeof(line), "%.2f", (double)r->lastAlive / (double)r->counted);
+                Point_Text(line);
             } else {
                 SDL_strlcpy(line, "\xe2\x80\x94", sizeof(line));
             }
@@ -1932,6 +1949,7 @@ static float Hub_RankView(float y) {
         Hub_Center(FONT_HUB_RANKNUM, col[c] + width[c] * 0.5f, mid, tone.ink, line);
         c++;
         SDL_snprintf(num, sizeof(num), "%.2f", r->kd);
+        Point_Text(num);
         Hub_Center(FONT_HUB_RANKSTAT, col[c] + width[c] * 0.5f, mid, tone.ink2, num);
         slideFade = fade;
     }
@@ -2046,6 +2064,7 @@ static void Clan_Row(int index, float x, float y, float w, const float* col, con
     SDL_snprintf(line, sizeof(line), "%d", c->elo);
     Hub_Center(FONT_HUB_RANKNUM, col[4] + width[4] * 0.5f, mid, tone.ink, line);
     SDL_snprintf(line, sizeof(line), "%.2f", c->kd);
+    Point_Text(line);
     Hub_Center(FONT_HUB_RANKSTAT, col[5] + width[5] * 0.5f, mid, tone.ink2, line);
     slideFade = fade;
 }

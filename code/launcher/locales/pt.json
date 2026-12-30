@@ -139,6 +139,7 @@
   "TXT_RATE_PUBLIC": "Servidores públicos do Quake Live",
   "TXT_RATE_NONE": "Ainda não há ELO no QLStats.",
   "TXT_RATE_FAILED": "Não foi possível conectar ao QLStats.",
+  "TXT_RATE_PAST": "O launcher salva seu ELO do QLStats neste computador sempre que ele muda. O gráfico aparecerá quando houver dois registros para este modo de jogo.",
   "TXT_RATE_CLUB": "Entre com a Steam em quakeclub.com para ver aqui seu perfil, suas partidas e o ranking do Quake Club.",
   "TXT_HUB_PROFILE": "Perfil",
   "TXT_HUB_MATCHES": "Partidas",

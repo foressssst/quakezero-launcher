@@ -5,6 +5,10 @@
 static int Fr_Find(Uint64 id);
 static int Srv_Find(const char* addr);
 
+static bool Hub_Seen(void) {
+    return !Club_On() || (Slot_Ready(&slotPlayer) && hubPlayer.status == PRO_MISSING);
+}
+
 static const slot_t* Rate_Slot(void) {
     return SDL_strcmp(hubWho, meProfile.steamId) ? &slotSeen : &slotMine;
 }
@@ -37,6 +41,45 @@ static float Rate_Card(float y) {
         Caps_Wrap(FONT_HUB_LABEL, tx + TILE_PAD, top + o + 88.0f, 14.7f, tone.ink2, line, 0.84f, w - TILE_PAD * 2.0f, true);
     }
     return y + h;
+}
+
+static float Past_Card(float y) {
+    const rates_t* r = &qlMine.rates;
+    const eloLine_t* e;
+    const char* note = NULL;
+    float body = 140.0f, x = HUB_IN + HUB_CW - HUB_PAD, ty, mid;
+    int order[HUB_MODES], n, i, mode;
+
+    if (SDL_strcmp(hubWho, meProfile.steamId) || !Slot_Ready(&slotMine) || qlMine.status != PRO_READY || (n = Rates_Order(r, order)) == 0) {
+        return y;
+    }
+    mode = order[0];
+    for (i = 0; i < n; i++) {
+        mode = order[i] == rateMode ? rateMode : mode;
+    }
+    e = &pastMode[mode].line;
+    if (e->count < 2) {
+        note = T(TXT_RATE_PAST);
+        body = Hub_Empty(0.0f, 0.0f, HUB_CW - HUB_PAD * 2.0f, note, false);
+    }
+    y += HUB_SECTION;
+    ty = Hub_Card(y, HUB_PAD * 2.0f + 24.0f + 16.0f + body, T(TXT_HUB_HISTORY), NULL) + 16.0f;
+    mid = y + (hubClub ? HUB_PAD + 12.0f : HEAD_H * 0.5f);
+    for (i = n - 1; i >= 0; i--) {
+        int m = order[i];
+        float w = Caps_Width(FONT_HUB_SEASON, hubModeName[m], 0.78f);
+
+        x -= w;
+        Draw_Caps(FONT_HUB_SEASON, x, mid, m == mode ? tone.ink : Col_Mix(tone.ink2, tone.ink, heat[BTN_HUB_MODE_0 + m] * 0.7f), hubModeName[m], 0.78f);
+        Hub_Set(BTN_HUB_MODE_0 + m, x - 6.0f, mid - 14.0f, w + 12.0f, 28.0f);
+        x -= 20.0f;
+    }
+    if (note) {
+        Hub_Empty(HUB_IN + HUB_PAD, ty, HUB_CW - HUB_PAD * 2.0f, note, true);
+    } else if (Hub_Visible(ty, body)) {
+        Hub_Chart(e, HUB_IN + HUB_PAD, ty, HUB_CW - HUB_PAD * 2.0f, body);
+    }
+    return y + HUB_PAD * 2.0f + 24.0f + 16.0f + body;
 }
 
 static bool Names_Ready(void) {
@@ -158,7 +201,7 @@ static float Hub_SeenView(float y) {
     } else if (status != PRO_READY) {
         y = Hub_Note(y + HUB_SECTION, T(status == PRO_MISSING ? TXT_RATE_NONE : TXT_RATE_FAILED));
     } else {
-        y = Rate_Card(y);
+        y = Past_Card(Rate_Card(y));
     }
     y = Seen_Names(y);
     return SDL_strcmp(hubWho, meProfile.steamId) ? y : Seen_Club(y + HUB_SECTION);

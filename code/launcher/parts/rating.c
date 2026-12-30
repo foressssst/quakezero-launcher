@@ -1,3 +1,13 @@
+#define PAST_FILE "baseqz/elo.txt"
+
+typedef struct {
+    eloLine_t line;
+    int rating, games;
+} past_t;
+
+static past_t pastMode[HUB_MODES];
+static char pastWho[24];
+
 static const rates_t* Rates_Mine(void) {
     if (!rateHome) {
         return NULL;
@@ -35,6 +45,78 @@ static void Rates_Refresh(void) {
     slotMine.again = slotMine.have[0] != '\0';
     if (rateHome && Club_On() && SDL_GetAtomicInt(&meState) == 0) {
         Me_Start();
+    }
+}
+
+static bool Past_Same(const past_t* o, int rating, int games) {
+    return o->line.count && o->rating == rating && o->games == games;
+}
+
+static void Past_Add(past_t* o, int rating, int games, const char* date) {
+    if (!Past_Same(o, rating, games)) {
+        Line_Add(&o->line, rating, o->line.count ? rating - o->rating : 0, date);
+        o->rating = rating;
+        o->games = games;
+    }
+}
+
+static void Past_Load(const char* id) {
+    char path[1100], line[96], who[24], mode[16], date[12];
+    int m, rating, games;
+    char *text, *p, *end;
+
+    SDL_memset(pastMode, 0, sizeof(pastMode));
+    SDL_strlcpy(pastWho, id, sizeof(pastWho));
+    SDL_snprintf(path, sizeof(path), "%s" PAST_FILE, basePath);
+    text = SDL_LoadFile(path, NULL);
+    for (p = text; p && *p; p = end ? end + 1 : NULL) {
+        end = strchr(p, '\n');
+        SDL_strlcpy(line, p, end ? SDL_min(sizeof(line), (size_t)(end - p) + 1) : sizeof(line));
+        if (SDL_sscanf(line, "%23s %15s %d %d %11s", who, mode, &rating, &games, date) == 5 && !SDL_strcmp(who, id) && (m = Mode_Index(mode)) >= 0) {
+            Past_Add(&pastMode[m], rating, games, date);
+        }
+    }
+    SDL_free(text);
+}
+
+static void Past_Keep(void) {
+    static Uint64 at;
+    char path[1100], line[96], date[12];
+    SDL_IOStream* out = NULL;
+    SDL_DateTime now;
+    SDL_Time t;
+    int m;
+
+    if (Steam_IdValid(meProfile.steamId) && SDL_strcmp(pastWho, meProfile.steamId)) {
+        Past_Load(meProfile.steamId);
+    }
+    if (slotMine.at == at || qlMine.status != PRO_READY || !pastWho[0] || SDL_strcmp(slotMine.have, pastWho)) {
+        return;
+    }
+    at = slotMine.at;
+    if (!SDL_GetCurrentTime(&t) || !SDL_TimeToDateTime(t, &now, true)) {
+        return;
+    }
+    SDL_snprintf(date, sizeof(date), "%04d-%02d-%02d", now.year % 10000, now.month % 100, now.day % 100);
+    for (m = 0; m < HUB_MODES; m++) {
+        int rating = qlMine.rates.rating[m], games = qlMine.rates.games[m];
+
+        if (!qlMine.rates.rated[m] || Past_Same(&pastMode[m], rating, games)) {
+            continue;
+        }
+        if (!out) {
+            SDL_snprintf(path, sizeof(path), "%s" PAST_FILE, basePath);
+            out = SDL_IOFromFile(path, "ab");
+            if (!out) {
+                return;
+            }
+        }
+        SDL_snprintf(line, sizeof(line), "%s %s %d %d %s\n", pastWho, hubModeId[m], rating, games, date);
+        SDL_WriteIO(out, line, SDL_strlen(line));
+        Past_Add(&pastMode[m], rating, games, date);
+    }
+    if (out) {
+        SDL_CloseIO(out);
     }
 }
 

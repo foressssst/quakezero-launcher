@@ -362,6 +362,25 @@ typedef struct {
 } qlWhere_t;
 
 typedef struct {
+    int count;
+    short value[HUB_ELO_MAX], change[HUB_ELO_MAX];
+    char date[HUB_ELO_MAX][16];
+} eloLine_t;
+
+static void Line_Add(eloLine_t* e, int value, int change, const char* date) {
+    if (e->count == HUB_ELO_MAX) {
+        SDL_memmove(e->value, e->value + 1, sizeof(e->value) - sizeof(e->value[0]));
+        SDL_memmove(e->change, e->change + 1, sizeof(e->change) - sizeof(e->change[0]));
+        SDL_memmove(e->date, e->date + 1, sizeof(e->date) - sizeof(e->date[0]));
+        e->count--;
+    }
+    e->value[e->count] = (short)value;
+    e->change[e->count] = (short)change;
+    SDL_strlcpy(e->date[e->count], date, sizeof(e->date[0]));
+    e->count++;
+}
+
+typedef struct {
     int status;
     int elo, wins, losses, draws, rank, total, left, minGames, played, why;
     bool haveRating, closed, haveRank;
@@ -371,9 +390,7 @@ typedef struct {
     int weaponCount, weaponOrder[9];
     hubWeapon_t weapons[9];
     int medalCount, medalOrder[16], medal[16];
-    int eloCount;
-    short eloValue[HUB_ELO_MAX], eloChange[HUB_ELO_MAX];
-    char eloDate[HUB_ELO_MAX][12];
+    eloLine_t line;
     int gameCount;
     hubGame_t games[HUB_RECENT];
 } hubStats_t;
@@ -798,8 +815,21 @@ static int Mode_Index(const char* id) {
     return -1;
 }
 
+static bool Lang_Comma(void) {
+    return lang == LANG_EN || lang == LANG_ZH || lang == LANG_JA;
+}
+
+static void Point_Text(char* out) {
+    char* point = Lang_Comma() ? NULL : SDL_strchr(out, '.');
+
+    if (point) {
+        *point = ',';
+    }
+}
+
 static void Num_Text(int n, char* out, size_t size) {
     char digits[24];
+    char mark = lang == LANG_RU || lang == LANG_UK ? ' ' : Lang_Comma() ? ',' : '.';
     int len, i, k = 0;
 
     SDL_snprintf(digits, sizeof(digits), "%d", n < 0 ? -n : n);
@@ -809,7 +839,7 @@ static void Num_Text(int n, char* out, size_t size) {
     }
     for (i = 0; i < len && k < (int)size - 2; i++) {
         if (i && (len - i) % 3 == 0) {
-            out[k++] = '.';
+            out[k++] = mark;
         }
         out[k++] = digits[i];
     }
@@ -1106,7 +1136,7 @@ static void Hub_LoadStats(const char* key, void* out) {
     char* text = malloc(HUB_TEXT);
     const char *p, *end;
     bool have;
-    int i, n = 0;
+    int i;
 
     st->status = PRO_FAILED;
     if (!text || SDL_sscanf(key, "%23[^|]|%7[^|]|%7s", id, mode, season) != 3) {
@@ -1214,18 +1244,11 @@ static void Hub_LoadStats(const char* key, void* out) {
         if (Http_Get(url, text, HUB_TEXT)) {
             p = Json_Array(text, "\"history\"", &end);
             while ((p = Json_Item(p, end, item, sizeof(item))) != NULL) {
-                if (n == HUB_ELO_MAX) {
-                    SDL_memmove(st->eloValue, st->eloValue + 1, sizeof(st->eloValue) - sizeof(st->eloValue[0]));
-                    SDL_memmove(st->eloChange, st->eloChange + 1, sizeof(st->eloChange) - sizeof(st->eloChange[0]));
-                    SDL_memmove(st->eloDate, st->eloDate + 1, sizeof(st->eloDate) - sizeof(st->eloDate[0]));
-                    n--;
-                }
-                st->eloValue[n] = (short)Json_Int(item, "\"eloAfter\"", NULL);
-                st->eloChange[n] = (short)Json_Int(item, "\"change\"", NULL);
-                Json_Text(Json_Value(item, "\"date\""), st->eloDate[n], sizeof(st->eloDate[n]));
-                n++;
+                char date[16];
+
+                Json_Text(Json_Value(item, "\"date\""), date, sizeof(date));
+                Line_Add(&st->line, Json_Int(item, "\"eloAfter\"", NULL), Json_Int(item, "\"change\"", NULL), date);
             }
-            st->eloCount = n;
         }
     }
     st->status = PRO_READY;
@@ -2019,6 +2042,7 @@ static bool Hub_Warming(void) {
 }
 
 static void Rates_Want(void);
+static void Past_Keep(void);
 static void Stats_Want(void);
 
 static void Hub_Want(void) {
@@ -2093,6 +2117,7 @@ static void Hub_Poll(void) {
     for (i = 0; i < (int)SDL_arraysize(hubSlots); i++) {
         Slot_Poll(hubSlots[i]);
     }
+    Past_Keep();
 }
 
 static void Hub_Demos(const char* who) {

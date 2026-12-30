@@ -119,6 +119,7 @@ static float Match_Table(float y, int team, const int* labels, int columns, cons
                     case 1:
                         if (man->havePerf) {
                             SDL_snprintf(line, sizeof(line), "%.2f", man->perf);
+                            Point_Text(line);
                         } else {
                             SDL_strlcpy(line, "-", sizeof(line));
                         }

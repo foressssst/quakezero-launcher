@@ -139,6 +139,7 @@
   "TXT_RATE_PUBLIC": "Публичные серверы Quake Live",
   "TXT_RATE_NONE": "ELO на QLStats пока нет.",
   "TXT_RATE_FAILED": "Не удалось связаться с QLStats.",
+  "TXT_RATE_PAST": "Лаунчер сохраняет ваш ELO с QLStats на этом компьютере при каждом изменении. График появится, когда для этого режима будет две записи.",
   "TXT_RATE_CLUB": "Войдите через Steam на quakeclub.com, чтобы видеть здесь свой профиль, матчи и рейтинг Quake Club.",
   "TXT_HUB_PROFILE": "Профиль",
   "TXT_HUB_MATCHES": "Матчи",

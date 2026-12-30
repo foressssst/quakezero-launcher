@@ -963,6 +963,7 @@ static void Size_Text(Sint64 bytes, char* out, size_t size) {
     } else {
         SDL_snprintf(out, size, "%.1f MB", mb);
     }
+    Point_Text(out);
 }
 
 static bool Instance_Take(void) {
