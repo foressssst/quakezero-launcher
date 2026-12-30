@@ -677,7 +677,7 @@ static bool Steam_Ready(void) {
 #ifdef __APPLE__
     int state = SteamF_State();
 
-    return state == STEAMF_UP || state == STEAMF_REFUSED || state == STEAMF_MISSING;
+    return state == STEAMF_UP || state == STEAMF_MISSING;
 #else
     return Steam_LoggedIn();
 #endif

@@ -5,10 +5,11 @@
 
 #define STEAMF_MAX 500
 #define STEAMF_FACES 256
+#define STEAMF_INVITE "--steam-invite"
 
 enum { STEAMF_OFF, STEAMF_ONLINE, STEAMF_BUSY, STEAMF_AWAY, STEAMF_SNOOZE, STEAMF_TRADE, STEAMF_PLAY };
 enum { STEAMF_GAME_NONE, STEAMF_GAME_QL, STEAMF_GAME_OTHER };
-enum { STEAMF_IDLE, STEAMF_TRYING, STEAMF_UP, STEAMF_DOWN, STEAMF_REFUSED, STEAMF_MISSING };
+enum { STEAMF_IDLE, STEAMF_TRYING, STEAMF_UP, STEAMF_DOWN, STEAMF_MISSING };
 enum { STEAMF_OWN_UNKNOWN, STEAMF_OWN_YES, STEAMF_OWN_NO };
 
 typedef struct {
@@ -45,7 +46,8 @@ typedef struct {
     bool password, vac;
 } steamWorld_t;
 
-void SteamF_Init(void);
+void SteamF_Init(const char* self);
+int SteamF_InviteOnce(const char* to, const char* address);
 void SteamF_Shutdown(void);
 void SteamF_Want(bool want);
 int SteamF_State(void);

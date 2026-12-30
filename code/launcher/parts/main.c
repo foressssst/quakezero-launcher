@@ -294,6 +294,9 @@ int main(int argc, char** argv) {
 #endif
         return Vulkan_Check();
     }
+    if (argc == 4 && !SDL_strcmp(argv[1], STEAMF_INVITE)) {
+        return SteamF_InviteOnce(argv[2], argv[3]);
+    }
 #ifdef _WIN32
     if (argc >= 5 && !SDL_strcmp(argv[1], "--move")) {
         return Folder_Helper(argv);
@@ -549,7 +552,7 @@ int main(int argc, char** argv) {
 #endif
     cursorArrow = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_DEFAULT);
     cursorHand = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_POINTER);
-    SteamF_Init();
+    SteamF_Init(selfPath);
 
     Fonts_Load();
     Hub_FontsStart();

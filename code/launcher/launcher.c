@@ -1091,7 +1091,7 @@ static frSpot_t frSpots[FR_SPOTS], frSpotsNext[FR_SPOTS];
 static char frSpotAddrs[SRV_MAX][48];
 static char frSpotText[65536];
 static int frSpotCount, frSpotsNextCount, frSpotAddrCount;
-static bool frSpotted[STEAMF_MAX];
+static bool frSpotted[STEAMF_MAX], frGuessed[STEAMF_MAX];
 static SDL_AtomicInt frSpotState;
 static SDL_Thread* frSpotThread;
 static Uint64 frSpotWhen, frCardWant, frRowId[FR_ROWS];

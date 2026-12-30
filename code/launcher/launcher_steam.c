@@ -106,6 +106,7 @@ typedef struct {
 } response_t;
 
 static SDL_Thread* steamThread;
+static char steamSelf[1024];
 static SDL_Mutex* steamLock;
 static SDL_AtomicInt steamQuit, steamWant, steamState, steamVersion, steamOwn;
 
@@ -467,18 +468,16 @@ static void Steam_Disconnect(void) {
     Steam_Bump();
 }
 
-static int Steam_Connect(void) {
+static int Steam_Connect(const char* app) {
     void* user = NULL;
     Uint64 me;
 
-    Steam_Env("282440");
+    Steam_Env(app);
     if (!Steam_Load()) {
-        Steam_Env(NULL);
         return STEAMF_MISSING;
     }
     steamPipe = ((int (*)(void*))VT(steamClient, 0))(steamClient);
     steamUser = steamPipe ? ((int (*)(void*, int))VT(steamClient, 2))(steamClient, steamPipe) : 0;
-    Steam_Env(NULL);
     if (!steamPipe) {
         return STEAMF_DOWN;
     }
@@ -489,20 +488,14 @@ static int Steam_Connect(void) {
         steamServers = ((void* (*)(void*, int, int, const char*))VT(steamClient, 11))(steamClient, steamUser, steamPipe, "SteamMatchMakingServers002");
         steamApps = ((void* (*)(void*, int, int, const char*))VT(steamClient, 15))(steamClient, steamUser, steamPipe, "STEAMAPPS_INTERFACE_VERSION008");
     }
-    if (!steamUser || !steamUtils || !steamFriends || ((Uint32(*)(void*))VT(steamUtils, 9))(steamUtils) != QL_APP) {
-        bool refused = steamUser != 0;
-
+    if (!steamUser || !steamUtils || !steamFriends) {
         Steam_Disconnect();
-        return refused ? STEAMF_REFUSED : STEAMF_DOWN;
+        return STEAMF_DOWN;
     }
     me = Steam_Self(user);
     SDL_LockMutex(steamLock);
     sharedMeId = me;
     SDL_UnlockMutex(steamLock);
-    if (me && !Friend_Presence(me, "qz_state")[0]) {
-        ((bool (*)(void*, const char*, const char*))VT(steamFriends, 43))(steamFriends, "qz_state", "launcher");
-        ((bool (*)(void*, const char*, const char*))VT(steamFriends, 43))(steamFriends, "ioql_state", "launcher");
-    }
     return STEAMF_UP;
 }
 
@@ -512,7 +505,7 @@ static void Steam_License(Uint64 now) {
     if (!steamApps || now < licenseNext) {
         return;
     }
-    owned = ((bool (*)(void*, Uint32))VT(steamApps, 6))(steamApps, QL_APP) || ((bool (*)(void*))VT(steamApps, 0))(steamApps);
+    owned = ((bool (*)(void*, Uint32))VT(steamApps, 6))(steamApps, QL_APP) || ((bool (*)(void*, Uint32))VT(steamApps, 19))(steamApps, QL_APP);
     if (owned) {
         licenseMiss = 0;
         SDL_SetAtomicInt(&steamOwn, STEAMF_OWN_YES);
@@ -608,9 +601,33 @@ static bool Steam_Pump(void) {
     return dirty;
 }
 
+static bool Steam_InviteRun(const invite_t* item) {
+    char id[32];
+    const char* args[] = {steamSelf, STEAMF_INVITE, id, item->address, NULL};
+    SDL_Process* process;
+    int code = 1, i;
+    bool done = false;
+
+    SDL_snprintf(id, sizeof(id), "%" SDL_PRIu64, item->to);
+    process = SDL_CreateProcess(args, false);
+    if (!process) {
+        return false;
+    }
+    for (i = 0; i < 100 && !done && !SDL_GetAtomicInt(&steamQuit); i++) {
+        done = SDL_WaitProcess(process, false, &code);
+        if (!done) {
+            SDL_Delay(50);
+        }
+    }
+    if (!done) {
+        SDL_KillProcess(process, true);
+    }
+    SDL_DestroyProcess(process);
+    return done && code == 0;
+}
+
 static void Steam_Invites(void) {
     static invite_t item;
-    char text[ADDR_SIZE + 16];
 
     for (;;) {
         SDL_LockMutex(steamLock);
@@ -621,8 +638,7 @@ static void Steam_Invites(void) {
         item = inviteOut[outTail];
         outTail = (outTail + 1) % INVITE_QUEUE;
         SDL_UnlockMutex(steamLock);
-        SDL_snprintf(text, sizeof(text), "+connect %s", item.address);
-        item.ok = ((bool (*)(void*, Uint64, const char*))VT(steamFriends, 49))(steamFriends, item.to, text);
+        item.ok = Steam_InviteRun(&item);
         SDL_LockMutex(steamLock);
         if ((backHead + 1) % INVITE_QUEUE != backTail) {
             inviteBack[backHead] = item;
@@ -878,7 +894,7 @@ static int SDLCALL Steam_Thread(void* data) {
                 continue;
             }
             SDL_SetAtomicInt(&steamState, STEAMF_TRYING);
-            result = Steam_Connect();
+            result = Steam_Connect(NULL);
             if (result == STEAMF_UP) {
                 Steam_Rebuild();
                 now = SDL_GetTicks();
@@ -914,10 +930,27 @@ static int SDLCALL Steam_Thread(void* data) {
     return 0;
 }
 
-void SteamF_Init(void) {
+int SteamF_InviteOnce(const char* to, const char* address) {
+    char text[ADDR_SIZE + 16];
+    Uint64 id = (Uint64)SDL_strtoull(to, NULL, 10);
+    bool ok;
+
+    steamLock = SDL_CreateMutex();
+    if (!steamLock || !id || Steam_Connect("282440") != STEAMF_UP) {
+        return 1;
+    }
+    SDL_snprintf(text, sizeof(text), "+connect %s", address);
+    ok = ((bool (*)(void*, Uint64, const char*))VT(steamFriends, 49))(steamFriends, id, text);
+    SDL_Delay(300);
+    Steam_Disconnect();
+    return ok ? 0 : 1;
+}
+
+void SteamF_Init(const char* self) {
     if (steamThread) {
         return;
     }
+    SDL_strlcpy(steamSelf, self, sizeof(steamSelf));
     steamLock = SDL_CreateMutex();
     if (!steamLock) {
         return;

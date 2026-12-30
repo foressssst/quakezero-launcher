@@ -100,6 +100,7 @@ static void Fr_Sort(void) {
 static void Fr_Refresh(void) {
     frCount = SteamF_Copy(frList, STEAMF_MAX, frMeName, sizeof(frMeName), NULL);
     SDL_zeroa(frSpotted);
+    SDL_zeroa(frGuessed);
     Fr_Sort();
     Fr_Enrich();
 }
@@ -214,6 +215,30 @@ static const server_t* Fr_Server(const char* addr) {
     return NULL;
 }
 
+static bool Fr_Playing(const steamFriend_t* f) {
+    return f->game == STEAMF_GAME_QL && (!f->state[0] || !SDL_strcmp(f->state, "match"));
+}
+
+static void Fr_Listed(steamFriend_t* f) {
+    int k = Srv_Find(f->connect);
+    const server_t* s;
+
+    if (k < 0) {
+        return;
+    }
+    s = &srvList[k].s;
+    if (!f->host[0] && SDL_strcmp(s->name, s->addr)) {
+        SDL_strlcpy(f->host, s->name, sizeof(f->host));
+    }
+    if (!f->map[0]) {
+        SDL_strlcpy(f->mode, s->mode, sizeof(f->mode));
+        SDL_strlcpy(f->map, s->map, sizeof(f->map));
+    }
+    if (!f->players[0] && s->max > 0) {
+        SDL_snprintf(f->players, sizeof(f->players), "%d/%d", s->players, s->max);
+    }
+}
+
 static void Fr_Enrich(void) {
     int i, k;
 
@@ -221,16 +246,24 @@ static void Fr_Enrich(void) {
         steamFriend_t* f = &frList[i];
         const server_t* s;
 
-        if (f->game != STEAMF_GAME_QL || SDL_strcmp(f->state, "match")) {
+        if (!Fr_Playing(f)) {
             continue;
         }
         if (!f->connect[0] || frSpotted[i]) {
             f->connect[0] = '\0';
+            if (frGuessed[i]) {
+                f->state[0] = f->host[0] = f->mode[0] = f->map[0] = f->players[0] = '\0';
+                frGuessed[i] = false;
+            }
             frSpotted[i] = false;
             for (k = 0; k < frSpotCount; k++) {
                 if (frSpots[k].id == f->id) {
                     SDL_strlcpy(f->connect, frSpots[k].addr, sizeof(f->connect));
                     frSpotted[i] = true;
+                    if (!f->state[0]) {
+                        SDL_strlcpy(f->state, "match", sizeof(f->state));
+                        frGuessed[i] = true;
+                    }
                     break;
                 }
             }
@@ -243,6 +276,8 @@ static void Fr_Enrich(void) {
             if (s->max > 0) {
                 SDL_snprintf(f->players, sizeof(f->players), "%d/%d", s->players, s->max);
             }
+        } else if (f->connect[0]) {
+            Fr_Listed(f);
         }
     }
 }
@@ -302,7 +337,7 @@ static void Fr_SpotPoll(void) {
     for (i = 0; i < frCount && !want; i++) {
         const steamFriend_t* f = &frList[i];
 
-        want = f->game == STEAMF_GAME_QL && !SDL_strcmp(f->state, "match") && (!f->connect[0] || frSpotted[i]);
+        want = Fr_Playing(f) && (!f->connect[0] || frSpotted[i]);
     }
     if (!want) {
         return;
@@ -753,7 +788,7 @@ static int Fr_Notice(void) {
     if (frState == STEAMF_MISSING) {
         return TXT_FR_NO_STEAM;
     }
-    if (frState == STEAMF_DOWN || frState == STEAMF_REFUSED) {
+    if (frState == STEAMF_DOWN) {
         return TXT_FR_STEAM_FAILED;
     }
     if (frState != STEAMF_UP) {
