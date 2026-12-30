@@ -348,7 +348,7 @@
   "TXT_DAY_5": "пятница",
   "TXT_DAY_6": "суббота",
   "TXT_DATE_DAY_MONTH": "{d} {M}",
-  "TXT_DATE_MONTH_YEAR": "{L} {y} г.",
+  "TXT_DATE_MONTH_YEAR": "{L} {y} г.",
   "TXT_DATE_WEEKDAY": "{W}, {d} {M}",
   "TXT_SIZE_MB": "%d,%d МБ",
   "TXT_SIZE_KB": "%d кБ",

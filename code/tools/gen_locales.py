@@ -11,10 +11,11 @@ sys.stdout.reconfigure(encoding="utf-8")
 AQUI = os.path.dirname(os.path.abspath(__file__))
 LOCALES = os.path.join(AQUI, "..", "launcher", "locales")
 
-CLDR = {"es": "es_CL", "en": "en_US", "pt": "pt_BR", "ru": "ru_RU", "de": "de_DE", "zh": "zh_Hans_CN", "ja": "ja_JP"}
+CLDR = {"es": "es_CL", "en": "en_US", "pt": "pt_BR", "ru": "ru_RU", "de": "de_DE", "zh": "zh_Hans_CN", "ja": "ja_JP",
+        "uk": "uk_UA"}
 NOMBRES = {"es": "Español", "en": "English", "pt": "Português (Brasil)", "ru": "Русский", "de": "Deutsch", "zh": "简体中文",
-           "ja": "日本語"}
-NUEVOS = ["pt", "ru", "de", "zh", "ja"]
+           "ja": "日本語", "uk": "Українська"}
+NUEVOS = ["pt", "ru", "de", "zh", "ja", "uk"]
 
 ARREGLOS = {}
 
@@ -96,7 +97,7 @@ def derivadas(codigo, base):
             if clave.startswith("TXT_COUNTRY_"):
                 d[clave] = loc.territories[clave[12:]]
     d["TXT_LANG_NAME"] = NOMBRES[codigo]
-    return d
+    return {k: v.replace("\u02bc", "\u2019").replace("\u202f", "\u00a0") for k, v in d.items()}
 
 
 def formatos(texto):
