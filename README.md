@@ -1,12 +1,4 @@
-# Quake Zero Launcher
-
-Launcher oficial de [Quake Zero](https://github.com/foressssst/quakezero), desarrollado en C con SDL3. Se encarga de la instalación, actualización y ejecución del juego en Windows, Linux y macOS.
-
-[English](#english)
-
-## Descargas
-
-El launcher se distribuye junto con Quake Zero. Descarga el instalador más reciente para tu plataforma desde la [página de releases](https://github.com/foressssst/quakezero/releases).
+El launcher se distribuye junto con quakezero. Descarga el instalador más reciente para tu plataforma desde la [página de releases](https://github.com/foressssst/quakezero/releases).
 
 ## Estructura del repositorio
 
@@ -47,10 +39,6 @@ Quake Zero es un proyecto independiente y no es un lanzamiento oficial de id Sof
 ---
 
 ## English
-
-Official launcher for [Quake Zero](https://github.com/foressssst/quakezero), written in C using SDL3. Handles game installation, updates and launching on Windows, Linux and macOS.
-
-### Download
 
 The launcher is distributed alongside Quake Zero. Download the latest installer for your platform from the [releases page](https://github.com/foressssst/quakezero/releases).
 
