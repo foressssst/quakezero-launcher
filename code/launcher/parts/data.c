@@ -2644,12 +2644,12 @@ static void Pixels_Copy(pixels_t* to, const unsigned char* rgba, int w, int h) {
     }
 }
 
-static bool Shot_Keep(const char* map, unsigned char* rgba, int w, int h) {
+static void Shot_Keep(const char* map, unsigned char* rgba, int w, int h) {
     shotNew_t* n = &shotsNew[shotsNewCount];
 
     if (!rgba || shotsNewCount >= SHOT_MAX) {
         free(rgba);
-        return false;
+        return;
     }
     Pixels_Copy(&n->mini, rgba, w, h);
     if (n->mini.rgba) {
@@ -2666,7 +2666,6 @@ static bool Shot_Keep(const char* map, unsigned char* rgba, int w, int h) {
     n->img.h = h;
     SDL_strlcpy(n->map, map, sizeof(n->map));
     shotsNewCount++;
-    return true;
 }
 
 static unsigned char* Back_Decode(const char* pak, const char* file, const char* map, int* w, int* h) {
@@ -2684,17 +2683,21 @@ static int SDLCALL Shots_Thread(void* unused) {
     SDL_snprintf(pak, sizeof(pak), "%s" PAK_GAME, basePath);
     for (i = 0; i < shotsJobCount; i++) {
         const char* map = shotsJob[i];
+        unsigned char* rgba;
 
         if (map[0] == '*') {
-            if (!Shot_Keep(map, Shot_Web("default", wide, PIC_BYTES, &w, &h), w, h)) {
-                Shot_Keep(map, Shot_Pak(pak, "levelshots/preview/default.jpg", 1, &w, &h), w, h);
+            rgba = Shot_Web("default", wide, PIC_BYTES, &w, &h);
+            if (!rgba) {
+                rgba = Shot_Pak(pak, "levelshots/preview/default.jpg", 1, &w, &h);
             }
         } else {
             SDL_snprintf(file, sizeof(file), "levelshots/%s.jpg", map);
-            if (!Shot_Keep(map, Shot_Pak(pak, file, 4, &w, &h), w, h)) {
-                Shot_Keep(map, Shot_Web(map, wide, PIC_BYTES, &w, &h), w, h);
+            rgba = Shot_Pak(pak, file, 4, &w, &h);
+            if (!rgba) {
+                rgba = Shot_Web(map, wide, PIC_BYTES, &w, &h);
             }
         }
+        Shot_Keep(map, rgba, w, h);
     }
     SDL_SetAtomicInt(&shotsState, 2);
     Wake();
