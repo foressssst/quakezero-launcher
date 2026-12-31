@@ -2025,7 +2025,10 @@ static bool Install_Finish(void) {
         args[n++] = "--renderer";
         args[n++] = rendererHint == 1 ? "vulkan" : "opengl";
     }
-    for (i = 0; i < gameArgCount && i < 31; i++) {
+    if (playAsked) {
+        args[n++] = PLAY_ARG;
+    }
+    for (i = 0; i < gameArgCount && n < (int)SDL_arraysize(args) - 1; i++) {
         args[n++] = gameArgs[i];
     }
     args[n] = NULL;
@@ -2375,6 +2378,9 @@ static bool Self_Handoff(void) {
     if (rendererHint >= 0) {
         args[n++] = "--renderer";
         args[n++] = rendererHint == 1 ? "vulkan" : "opengl";
+    }
+    if (playAsked) {
+        args[n++] = PLAY_ARG;
     }
     for (i = 0; i < gameArgCount && n < 39; i++) {
         args[n++] = gameArgs[i];

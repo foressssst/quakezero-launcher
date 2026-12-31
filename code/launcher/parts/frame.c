@@ -748,15 +748,9 @@ static bool Button_Press(int index) {
             if (Play_Ready() && License_No()) {
                 SDL_OpenURL(STORE_URL);
             } else if (Play_Ready() && steamMissing) {
-                SDL_OpenURL("steam://open/main");
-                steamLaunch = SDL_GetTicks();
-                steamReady = 0;
-                steamChecked = 0;
-            } else if (Play_Ready()) {
-                if (Game_Start()) {
-                    return true;
-                }
-                Toast(T(TXT_TOAST_START));
+                Steam_Start();
+            } else if (Play_Ready() && Play_Now()) {
+                return true;
             }
             break;
         case BTN_UPDATE:

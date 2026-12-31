@@ -485,20 +485,23 @@ int main(int argc, char** argv) {
 #endif
     SDL_snprintf(stale, sizeof(stale), "%s" SELF_NAME ".old", basePath);
     SDL_RemovePath(stale);
+    Play_FromArgs();
     Open_FromArgs();
 #ifndef LAUNCHER_SHOT
     if (!Instance_Take()) {
-        if (openDemo[0]) {
+        if (openDemo[0] || playAsked) {
             Open_Forward();
         }
         SDL_Quit();
         return 0;
     }
+    SDL_snprintf(stale, sizeof(stale), "%s" OPEN_FILE, basePath);
+    SDL_RemovePath(stale);
 #endif
     {
         char target[1100];
 
-        if (!movedNow && gameArgCount == 0 && !openDemo[0] && Folder_Want(target, sizeof(target)) && !Game_Running() && Folder_Move(target)) {
+        if (!movedNow && gameArgCount == 0 && !openDemo[0] && !playAsked && Folder_Want(target, sizeof(target)) && !Game_Running() && Folder_Move(target)) {
             SDL_Quit();
             return 0;
         }
@@ -814,6 +817,9 @@ int main(int argc, char** argv) {
             checkPending = false;
         }
         Steam_Poll(SDL_GetTicks());
+        if (Play_Poll() && !Game_Stay()) {
+            running = false;
+        }
         Friends_Poll();
         busy = SDL_GetAtomicInt(&jobRun) == RUN_BUSY;
         if (!shot) {

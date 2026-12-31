@@ -387,6 +387,9 @@
 #define PAK_GAME "baseqz/pak00.pk3"
 #define ART_CUSTOM "baseqz/launcher.jpg"
 #define OPEN_FILE "quakezero-abrir.txt"
+#define PLAY_ARG "--play"
+#define PLAY_ARGS 32
+#define PLAY_OWN_MS 8000
 #define OPEN_NAME 112
 #define PAK_MAX_FILE 0x4000000
 #define HTTP_MAX 0x40000
@@ -793,7 +796,10 @@ static int rendererHint = -1;
 static int rendererPref = -1;
 static SDL_AtomicInt vulkanState;
 static char** gameArgs;
-static int gameArgCount;
+static char** ownArgs;
+static char* playText;
+static int gameArgCount, ownArgCount;
+static bool playAsked;
 static float introHeat, dragStart, dragFrom, textTrack;
 static bool hubDrag;
 static float notesHeat;

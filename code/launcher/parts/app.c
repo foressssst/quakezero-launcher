@@ -458,10 +458,26 @@ static int SDLCALL Vulkan_Thread(void* unused) {
     return 0;
 }
 
+static void Play_Forget(void) {
+    if (playText) {
+        SDL_free(playText);
+        playText = NULL;
+        gameArgs = ownArgs;
+        gameArgCount = ownArgCount;
+    }
+}
+
 static void Game_ForgetTarget(void) {
     int i, n = 0;
 
+    Play_Forget();
     for (i = 0; i < gameArgCount; i++) {
+        if (!SDL_strcasecmp(gameArgs[i], "+map") || !SDL_strcasecmp(gameArgs[i], "+devmap")) {
+            while (i + 1 < gameArgCount && gameArgs[i + 1][0] != '+') {
+                i++;
+            }
+            continue;
+        }
         if ((!SDL_strcasecmp(gameArgs[i], "+connect") || !SDL_strcasecmp(gameArgs[i], "+demo") ||
              !SDL_strcasecmp(gameArgs[i], "+password")) &&
             i + 1 < gameArgCount) {
@@ -590,6 +606,14 @@ static BOOL CALLBACK Game_FrontEach(HWND w, LPARAM pid) {
 }
 #endif
 
+static void Game_Front(void) {
+#ifdef _WIN32
+    if (gameProcess) {
+        EnumWindows(Game_FrontEach, (LPARAM)SDL_GetNumberProperty(SDL_GetProcessProperties(gameProcess), SDL_PROP_PROCESS_PID_NUMBER, 0));
+    }
+#endif
+}
+
 static void Join_Send(const char* addr) {
     char tmp[1110], path[1100];
 
@@ -602,11 +626,7 @@ static void Join_Send(const char* addr) {
         SDL_RemovePath(tmp);
         return;
     }
-#ifdef _WIN32
-    if (gameProcess) {
-        EnumWindows(Game_FrontEach, (LPARAM)SDL_GetNumberProperty(SDL_GetProcessProperties(gameProcess), SDL_PROP_PROCESS_PID_NUMBER, 0));
-    }
-#endif
+    Game_Front();
     Window_ForGame();
 }
 
@@ -810,6 +830,19 @@ static bool Demo_SafeName(const char* name) {
     return true;
 }
 
+static void Play_FromArgs(void) {
+    int i, n = 0;
+
+    for (i = 0; i < gameArgCount; i++) {
+        if (!SDL_strcmp(gameArgs[i], PLAY_ARG)) {
+            playAsked = true;
+            continue;
+        }
+        gameArgs[n++] = gameArgs[i];
+    }
+    gameArgCount = n;
+}
+
 static bool Demo_IsFile(const char* path) {
     const char* ext = SDL_strrchr(path, '.');
     SDL_PathInfo info;
@@ -834,11 +867,22 @@ static void Open_FromArgs(void) {
 }
 
 static void Open_Forward(void) {
-    char path[1100], tmp[1110];
+    char path[1100], tmp[1110], play[4096] = PLAY_ARG;
+    const char* text = openDemo;
+    int i;
 
+    if (!openDemo[0]) {
+        for (i = 0; i < gameArgCount; i++) {
+            SDL_strlcat(play, "\n", sizeof(play));
+            if (SDL_strlcat(play, gameArgs[i], sizeof(play)) >= sizeof(play)) {
+                return;
+            }
+        }
+        text = play;
+    }
     SDL_snprintf(path, sizeof(path), "%s" OPEN_FILE, basePath);
     SDL_snprintf(tmp, sizeof(tmp), "%s.tmp", path);
-    if (!SDL_SaveFile(tmp, openDemo, SDL_strlen(openDemo)) || !SDL_RenamePath(tmp, path)) {
+    if (!SDL_SaveFile(tmp, text, SDL_strlen(text)) || !SDL_RenamePath(tmp, path)) {
         SDL_RemovePath(tmp);
     }
 }
@@ -886,6 +930,43 @@ static bool Open_Copy(char* local, size_t size) {
     return false;
 }
 
+static bool Play_Take(const char* text) {
+    static char* args[PLAY_ARGS];
+    size_t size = SDL_strlen(PLAY_ARG);
+    char* p;
+    int n = 0;
+
+    if (SDL_strncmp(text, PLAY_ARG, size) || (text[size] && text[size] != '\n')) {
+        return false;
+    }
+    if (Game_Open()) {
+        Game_Front();
+        return true;
+    }
+    Play_Forget();
+    playText = SDL_strdup(text + size);
+    if (!playText) {
+        return true;
+    }
+    for (p = playText; *p && n < PLAY_ARGS;) {
+        *p++ = '\0';
+        args[n++] = p;
+        while (*p && *p != '\n') {
+            p++;
+        }
+    }
+    *p = '\0';
+    ownArgs = gameArgs;
+    ownArgCount = gameArgCount;
+    gameArgs = args;
+    gameArgCount = n;
+    playAsked = true;
+    if (SDL_GetWindowFlags(window) & SDL_WINDOW_HIDDEN) {
+        Window_FromTray();
+    }
+    return true;
+}
+
 static void Open_Poll(void) {
     static Uint64 next;
     char path[1100], local[OPEN_NAME];
@@ -899,7 +980,9 @@ static void Open_Poll(void) {
         text = SDL_LoadFile(path, &size);
         if (text) {
             SDL_RemovePath(path);
-            SDL_strlcpy(openDemo, text, SDL_min(size + 1, sizeof(openDemo)));
+            if (!Play_Take(text)) {
+                SDL_strlcpy(openDemo, text, SDL_min(size + 1, sizeof(openDemo)));
+            }
             SDL_free(text);
             if (!Demo_IsFile(openDemo)) {
                 openDemo[0] = '\0';
@@ -915,6 +998,55 @@ static void Open_Poll(void) {
     openDemo[0] = '\0';
 }
 
+static void Steam_Start(void) {
+    if (steamMissing) {
+        SDL_OpenURL("steam://open/main");
+    }
+    steamLaunch = SDL_GetTicks();
+    steamReady = 0;
+    steamChecked = 0;
+}
+
+static bool Play_Now(void) {
+    if (Game_Start()) {
+        return true;
+    }
+    if (!License_No()) {
+        Toast(T(TXT_TOAST_START));
+    }
+    return false;
+}
+
+static bool Play_Poll(void) {
+    static Uint64 since;
+    Uint64 now = SDL_GetTicks();
+
+    if (!playAsked) {
+        since = 0;
+        return false;
+    }
+    if (install.active || setup.step != STEP_NONE || Game_Open()) {
+        playAsked = false;
+        return false;
+    }
+    if (!Play_Ready()) {
+        return false;
+    }
+    if (steamMissing || !Steam_LoggedIn()) {
+        playAsked = false;
+        Steam_Start();
+        return false;
+    }
+    if (!since) {
+        since = now;
+    }
+    if (SteamF_Owns() == STEAMF_OWN_UNKNOWN && SteamF_State() != STEAMF_MISSING && now - since < PLAY_OWN_MS) {
+        return false;
+    }
+    playAsked = false;
+    return Play_Now();
+}
+
 static bool Launch_Poll(void) {
     int state = SDL_GetAtomicInt(&demoState);
     Uint64 now = SDL_GetTicks();
@@ -927,11 +1059,8 @@ static bool Launch_Poll(void) {
             steamReady = now;
         } else if (now - steamReady > 2500) {
             steamLaunch = steamReady = 0;
-            if (Game_Start()) {
+            if (Play_Now()) {
                 return true;
-            }
-            if (!License_No()) {
-                Toast(T(TXT_TOAST_START));
             }
         }
     }
