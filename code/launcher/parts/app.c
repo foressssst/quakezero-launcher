@@ -257,6 +257,33 @@ static void SDLCALL Tray_Clicked(void* userdata, SDL_TrayEntry* entry) {
     SDL_PushEvent(&wake);
 }
 
+#ifdef _WIN32
+#define TRAY_MESSAGE (WM_USER + 1)
+
+static WNDPROC trayWindowProc;
+
+static LRESULT CALLBACK Tray_Window(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {
+    if (message == TRAY_MESSAGE && LOWORD(lParam) == WM_LBUTTONUP) {
+        SetForegroundWindow(hwnd);
+        Tray_Clicked((void*)(intptr_t)1, NULL);
+        return 0;
+    }
+    return CallWindowProcW(trayWindowProc, hwnd, message, wParam, lParam);
+}
+
+static BOOL CALLBACK Tray_Find(HWND hwnd, LPARAM lParam) {
+    WCHAR name[16];
+
+    (void)lParam;
+    if (!GetClassNameW(hwnd, name, SDL_arraysize(name)) || SDL_wcscmp(name, L"SDL_TRAY")) {
+        return TRUE;
+    }
+    trayWindowProc = (WNDPROC)GetWindowLongPtrW(hwnd, GWLP_WNDPROC);
+    SetWindowLongPtrW(hwnd, GWLP_WNDPROC, (LONG_PTR)Tray_Window);
+    return FALSE;
+}
+#endif
+
 static void Tray_Create(void) {
     SDL_TrayMenu* menu;
     SDL_Surface* icon = NULL;
@@ -289,6 +316,9 @@ static void Tray_Create(void) {
     if (trayQuit) {
         SDL_SetTrayEntryCallback(trayQuit, Tray_Clicked, (void*)(intptr_t)2);
     }
+#ifdef _WIN32
+    EnumThreadWindows(GetCurrentThreadId(), Tray_Find, 0);
+#endif
 }
 
 static void Tray_Labels(void) {
