@@ -9,7 +9,7 @@ VACIO = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
 LICENCIA = re.compile(r'licen[cs]|copyright|public[ -]domain|based on', re.I)
 PUBLICA = re.compile(r'(pre)?release:', re.I)
 
-TERCEROS = ('code/AL/', 'code/zlib/', 'code/jpeg-8c/', 'code/libjpeg-turbo/', 'code/libs/', 'code/libogg/', 'code/libvorbis/', 'code/opus/',
+TERCEROS = ('code/AL/', 'code/zlib/', 'code/libdeflate/', 'code/jpeg-8c/', 'code/libjpeg-turbo/', 'code/libs/', 'code/libogg/', 'code/libvorbis/', 'code/opus/',
             'code/opusfile/', 'code/curl/', 'code/SDL3/', 'code/autoupdater/', 'code/renderercommon/vulkan/', 'code/pl_mpeg/', 'node_modules/')
 SUELTOS = {'code/qcommon/unzip.c', 'code/qcommon/unzip.h', 'code/qcommon/ioapi.c', 'code/qcommon/ioapi.h',
            'code/qcommon/md5.c', 'code/qcommon/puff.c', 'code/qcommon/puff.h', 'code/sys/sys_autoupdater.c',
@@ -122,10 +122,12 @@ def revisar_arbol(base, sha, publico, p, fallas):
 def revisar_commit(sha, publico, desde_pr, p, fallas):
     _, mensaje = git('log', '-1', '--format=%B', sha)
     corto = sha[:8]
+    if desde_pr:
+        if PUBLICA.match(mensaje):
+            fallas.append(f'{corto}: una versión solo se publica desde main, no desde un pull request')
+        return
     if p['ia'].search(mensaje):
         fallas.append(f'{corto}: el mensaje tiene texto no permitido')
-    if desde_pr and PUBLICA.match(mensaje):
-        fallas.append(f'{corto}: una versión solo se publica desde main, no desde un pull request')
     if publico and (p['metodo'].search(mensaje) or p['direccion'].search(mensaje)):
         fallas.append(f'{corto}: el mensaje tiene texto no permitido')
 
@@ -133,10 +135,10 @@ def revisar_commit(sha, publico, desde_pr, p, fallas):
 def main():
     publico = len(sys.argv) > 1 and sys.argv[1] == 'publico'
     p = patrones()
-    if p is None:
-        print('Falta el secreto CONTROL_PATRONES: un pull request desde un fork lo revisa el mantenedor.')
-        return 1
     desde_pr = os.environ.get('EVENTO') == 'pull_request'
+    if p is None and not desde_pr:
+        print('Falta el secreto CONTROL_PATRONES.')
+        return 1
     cabeza = os.environ['CABEZA']
     base = os.environ.get('BASE', '')
     if not base or base == ZERO or git('cat-file', '-e', base)[0] != 0:
@@ -149,7 +151,8 @@ def main():
     _, lista = git('rev-list', cabeza, '--not', base) if base != VACIO else git('rev-list', cabeza)
     for sha in lista.split():
         revisar_commit(sha, publico, desde_pr, p, fallas)
-    revisar_arbol(base, cabeza, publico, p, fallas)
+    if not desde_pr:
+        revisar_arbol(base, cabeza, publico, p, fallas)
     if fallas:
         print('El control encontró problemas:')
         for f in fallas[:60]:

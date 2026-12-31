@@ -3,6 +3,8 @@ name: Launcher
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -11,7 +13,7 @@ permissions:
 jobs:
   check:
     name: Build check
-    if: github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'release:') && !startsWith(github.event.head_commit.message, 'prerelease:') && !startsWith(github.event.head_commit.message, 'beta:')
+    if: github.event_name != 'workflow_dispatch' && !startsWith(github.event.head_commit.message, 'release:') && !startsWith(github.event.head_commit.message, 'prerelease:') && !startsWith(github.event.head_commit.message, 'beta:')
     runs-on: ubuntu-22.04
     timeout-minutes: 20
     steps:
