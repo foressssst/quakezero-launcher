@@ -218,6 +218,8 @@ static void Settings_Load(void) {
     srvNoEmpty = !SDL_strcmp(word, "1");
     Cfg_Word(text, "hide_full", word, sizeof(word));
     srvNoFull = !SDL_strcmp(word, "1");
+    Cfg_Word(text, "hide_bots", word, sizeof(word));
+    srvNoBots = !SDL_strcmp(word, "1");
     Cfg_Word(text, "favorites", favs, sizeof(favs));
     favCount = 0;
     Addr_Parse(favs, Fav_Add);
@@ -305,6 +307,9 @@ static void Settings_Write(const char* root) {
     }
     if (srvNoFull) {
         SDL_strlcat(text, "hide_full = 1\n", sizeof(text));
+    }
+    if (srvNoBots) {
+        SDL_strlcat(text, "hide_bots = 1\n", sizeof(text));
     }
     if (srvPing) {
         SDL_snprintf(text + strlen(text), sizeof(text) - strlen(text), "max_ping = %d\n", srvPings[srvPing]);

@@ -423,6 +423,7 @@
   "TXT_SRV_FIND": "按名称、地图、模式、标签或 IP 搜索",
   "TXT_SRV_NO_EMPTY": "隐藏空服务器",
   "TXT_SRV_NO_FULL": "隐藏满员服务器",
+  "TXT_SRV_NO_BOTS": "无机器人",
   "TXT_SRV_PING_ANY": "任意延迟",
   "TXT_SRV_PING_MAX": "最大延迟：%d ms",
   "TXT_SRV_REFRESH": "刷新",

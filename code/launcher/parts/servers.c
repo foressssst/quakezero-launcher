@@ -778,6 +778,7 @@ static void Srv_Build(void) {
         }
         l->locked = w->password;
         l->loose = false;
+        l->bots = w->bots;
         SDL_strlcpy(l->tags, w->tags, sizeof(l->tags));
         if (k >= 0) {
             l->s = servers[k];
@@ -807,6 +808,7 @@ static void Srv_Build(void) {
             srvList[srvCount].s = servers[k];
             srvList[srvCount].tags[0] = '\0';
             srvList[srvCount].locked = srvList[srvCount].loose = false;
+            srvList[srvCount].bots = 0;
             Srv_Live(&srvList[srvCount]);
             srvList[srvCount].club = Club_On();
 #ifdef LAUNCHER_SHOT
@@ -1066,7 +1068,7 @@ static bool Srv_Base(const listed_t* l) {
 static bool Srv_Pass(const listed_t* l) {
     const server_t* s = &l->s;
 
-    if ((srvNoEmpty && s->players <= 0) || (srvNoFull && ((s->max > 0 && s->players >= s->max) || l->arena == 1))) {
+    if ((srvNoBots && l->bots > 0) || (srvNoEmpty && s->players <= 0) || (srvNoFull && ((s->max > 0 && s->players >= s->max) || l->arena == 1))) {
         return false;
     }
     return !srvPing || l->ping < 0 || l->ping <= srvPings[srvPing];
@@ -1124,8 +1126,8 @@ static void Fav_Move(const char* addr, int step) {
 }
 
 static float Srv_Filters(float y) {
-    const char* chips[4] = {T(TXT_SRV_NO_EMPTY), T(TXT_SRV_NO_FULL), NULL, T(TXT_SRV_REFRESH)};
-    bool on[4] = {srvNoEmpty, srvNoFull, srvPing != 0, SDL_GetAtomicInt(&serversState) == 1 || SteamW_State() == STEAMW_LOADING};
+    const char* chips[5] = {T(TXT_SRV_NO_EMPTY), T(TXT_SRV_NO_FULL), T(TXT_SRV_NO_BOTS), NULL, T(TXT_SRV_REFRESH)};
+    bool on[5] = {srvNoEmpty, srvNoFull, srvNoBots, srvPing != 0, SDL_GetAtomicInt(&serversState) == 1 || SteamW_State() == STEAMW_LOADING};
     float x, w = HUB_CW;
     char line[64];
     int i;
@@ -1135,13 +1137,13 @@ static float Srv_Filters(float y) {
     } else {
         SDL_strlcpy(line, T(TXT_SRV_PING_ANY), sizeof(line));
     }
-    chips[2] = line;
-    for (i = 0; i < 4; i++) {
+    chips[3] = line;
+    for (i = 0; i < 5; i++) {
         w -= Caps_Width(FONT_HUB_SEASON, chips[i], 0.78f) + FIND_H * 0.9f + 8.0f;
     }
     Find_Box(y, w, srvText, T(TXT_SRV_FIND));
     x = HUB_IN + w + 8.0f;
-    for (i = 0; i < 4; i++) {
+    for (i = 0; i < 5; i++) {
         x += Hub_Chip(BTN_HUB_SUB_0 + i, x, y + FIND_H * 0.5f, FIND_H, chips[i], on[i]) + 8.0f;
     }
     return y + FIND_H + 16.0f;

@@ -423,6 +423,7 @@
   "TXT_SRV_FIND": "Nach Name, Karte, Modus, Tag oder IP suchen",
   "TXT_SRV_NO_EMPTY": "Leere ausblenden",
   "TXT_SRV_NO_FULL": "Volle ausblenden",
+  "TXT_SRV_NO_BOTS": "Ohne Bots",
   "TXT_SRV_PING_ANY": "Beliebiger Ping",
   "TXT_SRV_PING_MAX": "Max. Ping: %d ms",
   "TXT_SRV_REFRESH": "Aktualisieren",

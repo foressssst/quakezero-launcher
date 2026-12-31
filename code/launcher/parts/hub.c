@@ -454,18 +454,20 @@ static bool Hub_Press(int index) {
         Settings_Save();
         return true;
     }
-    if (index == BTN_HUB_SUB_0 + 3 && v == HUB_SERVERS) {
+    if (index == BTN_HUB_SUB_0 + 4 && v == HUB_SERVERS) {
         Servers_Fetch();
         World_Want(0);
         Ping_Want(0);
         srvAt = 0;
         return true;
     }
-    if (index >= BTN_HUB_SUB_0 && index < BTN_HUB_SUB_0 + 3 && v == HUB_SERVERS) {
+    if (index >= BTN_HUB_SUB_0 && index < BTN_HUB_SUB_0 + 4 && v == HUB_SERVERS) {
         if (index == BTN_HUB_SUB_0) {
             srvNoEmpty = !srvNoEmpty;
         } else if (index == BTN_HUB_SUB_0 + 1) {
             srvNoFull = !srvNoFull;
+        } else if (index == BTN_HUB_SUB_0 + 2) {
+            srvNoBots = !srvNoBots;
         } else {
             srvPing = (srvPing + 1) % (int)SDL_arraysize(srvPings);
         }

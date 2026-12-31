@@ -554,7 +554,7 @@ enum {
     BTN_HUB_MODE_0,
     BTN_HUB_SEASON_0 = BTN_HUB_MODE_0 + SRV_TABS,
     BTN_HUB_SUB_0 = BTN_HUB_SEASON_0 + HUB_SEASONS,
-    BTN_HUB_ALL = BTN_HUB_SUB_0 + 4,
+    BTN_HUB_ALL = BTN_HUB_SUB_0 + 5,
     BTN_HUB_RANKLINK,
     BTN_HUB_PREV,
     BTN_HUB_NEXT,
@@ -856,7 +856,7 @@ static command_t* cmdList;
 static int cmdCount, cmdGroup;
 static bool cmdFailed;
 static char cmdText[64];
-static bool srvNoEmpty, srvNoFull, favSteamDone, favOwn, rowsTight;
+static bool srvNoEmpty, srvNoFull, srvNoBots, favSteamDone, favOwn, rowsTight;
 #define FAV_MAX 64
 #define REC_MAX 16
 #define SRV_FAV_TAB (SRV_MODES + 2)
@@ -942,7 +942,7 @@ typedef struct {
     server_t s;
     char tags[128];
     char need[24];
-    int ping, arena;
+    int ping, arena, bots;
     bool club, locked, loose;
 } listed_t;
 #define SRV_LIST (STEAMW_MAX + SRV_MAX + FAV_MAX + REC_MAX + 1)

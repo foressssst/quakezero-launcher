@@ -423,6 +423,7 @@
   "TXT_SRV_FIND": "Пошук за назвою, картою, режимом, тегом або IP",
   "TXT_SRV_NO_EMPTY": "Сховати порожні",
   "TXT_SRV_NO_FULL": "Сховати заповнені",
+  "TXT_SRV_NO_BOTS": "Без ботів",
   "TXT_SRV_PING_ANY": "Будь-який пінг",
   "TXT_SRV_PING_MAX": "Макс. пінг: %d ms",
   "TXT_SRV_REFRESH": "Оновити",

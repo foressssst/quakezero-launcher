@@ -423,6 +423,7 @@
   "TXT_SRV_FIND": "名前、マップ、モード、タグ、IP で検索",
   "TXT_SRV_NO_EMPTY": "空のサーバーを隠す",
   "TXT_SRV_NO_FULL": "満員のサーバーを隠す",
+  "TXT_SRV_NO_BOTS": "ボットなし",
   "TXT_SRV_PING_ANY": "Ping 制限なし",
   "TXT_SRV_PING_MAX": "最大 Ping：%d ms",
   "TXT_SRV_REFRESH": "更新",
