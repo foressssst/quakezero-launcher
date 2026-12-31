@@ -126,8 +126,6 @@
   "TXT_TIP_PRIORITY": "提高游戏相对于其他系统进程的优先级。仅建议在六核或以上的处理器上使用值 2。",
   "TXT_TIP_MAXFPS": "将帧率限制为 250 FPS，这是 Quake Live 保持原始移动物理的基准值。",
   "TXT_TIP_VSYNC": "关闭垂直同步以降低输入延迟。可能会出现画面撕裂。",
-  "TXT_TIP_CMDFRAME": "在 250 FPS 以上时，每帧发送一个移动命令，而不是 4 毫秒的命令。与 Quake Live 相比可能改变移动物理。",
-  "TXT_TIP_FULLSCREEN": "启用独占全屏模式。视系统而定，可能降低输入延迟。",
   "TXT_TIP_UNFOCUSED": "游戏失去焦点时将帧率限制为 60 FPS，减少后台资源占用。",
   "TXT_TIP_DRAWFPS": "在屏幕上显示帧率。",
   "TXT_TIP_LATENCY": "显示显卡驱动提供的延迟统计。适用于 NVIDIA 的 Vulkan。",

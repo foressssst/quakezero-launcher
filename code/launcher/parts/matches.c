@@ -260,8 +260,6 @@ static const commandTip_t cmdTips[] = {
     {"com_priority", "1", TXT_TIP_PRIORITY},
     {"com_maxfps", "250", TXT_TIP_MAXFPS},
     {"r_swapInterval", "0", TXT_TIP_VSYNC},
-    {"cl_cmdPerFrame", "1", TXT_TIP_CMDFRAME},
-    {"r_fullscreen", "1", TXT_TIP_FULLSCREEN},
     {"com_maxfpsUnfocused", "60", TXT_TIP_UNFOCUSED},
     {"cg_drawFPS", "1", TXT_TIP_DRAWFPS},
     {"r_latencyStats", "1", TXT_TIP_LATENCY},

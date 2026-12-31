@@ -126,8 +126,6 @@
   "TXT_TIP_PRIORITY": "Aumenta la prioridad del juego frente a otros procesos del sistema. Se recomienda utilizar el valor 2 únicamente en procesadores de seis núcleos o más.",
   "TXT_TIP_MAXFPS": "Limita los FPS a 250, el valor de referencia de Quake Live para conservar su física de movimiento original.",
   "TXT_TIP_VSYNC": "Desactiva la sincronización vertical para reducir la latencia de entrada. Puede producir tearing.",
-  "TXT_TIP_CMDFRAME": "Por encima de los 250 FPS, envía un comando de movimiento por frame en lugar de comandos de 4 ms. Puede modificar el comportamiento de la física respecto a Quake Live.",
-  "TXT_TIP_FULLSCREEN": "Activa el modo de pantalla completa exclusiva. Dependiendo del sistema, puede reducir la latencia de entrada.",
   "TXT_TIP_UNFOCUSED": "Limita los FPS a 60 cuando el juego pierde el foco, reduciendo el consumo de recursos en segundo plano.",
   "TXT_TIP_DRAWFPS": "Muestra el contador de FPS en pantalla.",
   "TXT_TIP_LATENCY": "Muestra las estadísticas de latencia proporcionadas por el driver. Disponible en Vulkan con NVIDIA.",

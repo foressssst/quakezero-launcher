@@ -126,8 +126,6 @@
   "TXT_TIP_PRIORITY": "Increases the game's priority over other system processes. A value of 2 is only recommended for CPUs with six or more cores.",
   "TXT_TIP_MAXFPS": "Caps the frame rate at 250 FPS, Quake Live's reference value for preserving its original movement physics.",
   "TXT_TIP_VSYNC": "Disables vertical sync to reduce input latency. May cause screen tearing.",
-  "TXT_TIP_CMDFRAME": "Above 250 FPS, sends one usercmd per frame instead of 4 ms commands. May affect movement physics compared to Quake Live.",
-  "TXT_TIP_FULLSCREEN": "Enables exclusive fullscreen mode. May reduce input latency depending on your system.",
   "TXT_TIP_UNFOCUSED": "Caps the frame rate at 60 FPS when the game loses focus, reducing resource usage in the background.",
   "TXT_TIP_DRAWFPS": "Displays the frame rate on screen.",
   "TXT_TIP_LATENCY": "Displays latency statistics provided by the graphics driver. Available on Vulkan with NVIDIA.",
